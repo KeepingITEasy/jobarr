@@ -340,7 +340,13 @@
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', 'Teach Jobarr');
     root.append(make('style', { textContent: CSS_TEXT }), layer, marks, panel);
-    document.documentElement.append(me.host);
+    const inside = L.popup();
+    (inside || document.documentElement).append(me.host);
+    if (inside) { // above the pop-up, whatever its own shape
+      me.host.popover = 'manual';
+      me.host.style.cssText += 'width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;display:block;';
+      me.host.showPopover();
+    }
     // Typing in the panel must not reach the page's own shortcuts.
     ['keydown', 'keyup', 'keypress', 'input', 'change', 'pointerdown', 'mousedown', 'click', 'focusin'].forEach(t => panel.addEventListener(t, e => e.stopPropagation()));
     me.onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(); } };
@@ -529,7 +535,7 @@
     function render(note, keep) {
       if (keep) { panel.querySelector('.note').textContent = note; return; }
       panel.textContent = '';
-      const status = make('p', { className: 'note', textContent: note || (me.chosen.length ? 'Say what goes here. Jobarr fills it now, and again whenever a form asks the same thing.' : 'Click a question, or drag a box around several. Scroll as usual. Press Esc to stop.') });
+      const status = make('p', { className: 'note', textContent: note || (me.chosen.length ? 'Say what goes here. Jobarr fills it now, and again whenever a form asks the same thing.' : (matchMedia('(pointer: coarse)').matches ? 'Tap a question. Scroll as usual.' : 'Click a question, or drag a box around several. Scroll as usual. Press Esc to stop.')) });
       status.setAttribute('role', 'status');
       panel.append(make('h2', { textContent: 'Teach Jobarr' }), status);
       rows = me.chosen.map(t => ({ t, ed: editor(t) }));

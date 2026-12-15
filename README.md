@@ -12,13 +12,24 @@ Jobarr keeps your job application details in one place, fills in application for
 - **Drafts essay answers** with your own AI key (Gemini, OpenAI or Claude, in the order you choose). This is optional.
 - **Is careful:** refilling does not add things twice. An agreement box is only ticked if you taught Jobarr that exact wording on that site.
 
-It knows Workday, iCIMS, Greenhouse, Lever, Ashby and other common job sites. Forms vary a lot, so always check the result.
+It knows Workday, iCIMS, Greenhouse, Lever, Ashby, LinkedIn Easy Apply and other common job sites. Forms vary a lot, so always check the result.
 
 ## Install it from here
 
 1. Download this repository (Code > Download ZIP) and unzip it.
 2. In Chrome, Brave or Edge, open the Extensions page and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the `extension` folder.
+
+## The Android app
+
+Share a job link to Jobarr, or type its address. Add your details and pick your resume, cover letter and headshot from your phone, then tap **Fill**. It needs Android 13 or newer.
+
+- Job sites stay signed in. Menu > **Sign out of all sites** clears that.
+- It works with password managers that support Android autofill. Some, including 1Password, only fill in browsers on their own list, so Jobarr may need to be added by them.
+- Android does not let any app read another browser's sign-ins, so you sign in to each job site once.
+- Google Drive backup is not in the app yet. Use Details > More > **Back up to a file**.
+
+To build it, open `android` in Android Studio, or run `./gradlew :app:assembleDebug` there.
 
 ## Where your details go
 
@@ -27,7 +38,8 @@ They stay in your browser. Nothing goes to Keeping IT Easy. Read the [privacy po
 ## In this repository
 
 - `extension`: the browser extension. Plain JavaScript, with no build step and no outside libraries.
-- `store`: the Chrome Web Store listing text.
+- `android`: the Android app. It is a small browser (Mozilla's GeckoView) with the same extension built in.
+- `store`: the Chrome Web Store listing text and upload file.
 
 ## Help
 

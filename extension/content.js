@@ -79,7 +79,13 @@
     return c.textContent || '';
   }
 
+  // A true pop-up window, such as LinkedIn's Easy Apply. While one is open the browser blocks everything outside it,
+  // so only its own fields count, and anything Jobarr shows has to sit inside it.
+  const popup = () => [...document.querySelectorAll('dialog[open]')].filter(d => d.matches(':modal')).pop() || null;
+  const reachable = el => { const d = popup(); return !d || d.contains(el); };
+
   function isVisible(el) {
+    if (!reachable(el)) return false;
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) return false;
     const cs = getComputedStyle(el);
@@ -671,7 +677,23 @@
     el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
   }
 
+  // Some dropdowns keep a tiny text box deep inside. This is the whole dropdown as you see it.
+  function whole(el) {
+    if (!isCombo(el) || el.tagName !== 'INPUT') return el;
+    let at = el;
+    for (let i = 0; i < 7; i++) {
+      const p = at.parentElement;
+      if (!p || p === document.body || p.matches('form, fieldset, dialog, label') || p.querySelector('label')) break;
+      const cs = getComputedStyle(p);
+      if (!(/grid/.test(cs.display) || (/flex/.test(cs.display) && !/column/.test(cs.flexDirection)) || at.getBoundingClientRect().width < 160)) break;
+      if ([...p.querySelectorAll('input:not([type=hidden]), select, textarea')].some(o => o !== el && !o.closest('.jobarr-bar') && !isMenuPart(o) && isVisible(o))) break;
+      at = p;
+    }
+    return at;
+  }
+
   function mark(el, cls) {
+    el = whole(el);
     el.classList.remove('jobarr-hit', 'jobarr-miss');
     el.classList.add(cls);
     if (cls === 'jobarr-miss') el.addEventListener('input', () => el.classList.remove('jobarr-miss'), { once: true });
@@ -956,6 +978,7 @@
       else {
         // A date box is too narrow for a note, so it goes under the whole date.
         if (el.getAttribute('role') === 'spinbutton') at = el.closest('fieldset') || el.closest('[role=group]') || el;
+        at = whole(at);
         while (at.parentElement && at.parentElement !== document.body && (!isVisible(at) || at.matches('label'))) at = at.parentElement;
       }
       if (!box) at.insertAdjacentElement('afterend', n);
@@ -1501,7 +1524,7 @@ else {
     return el.tagName === 'INPUT' && !!p && /_ctnr$/.test(p.id) && !!document.getElementById(p.id.replace(/_ctnr$/, ''));
   }
   function fields() {
-    return [...document.querySelectorAll('input, textarea, select')].filter(el => !el.closest('.jobarr-bar') && !isMenuPart(el));
+    return [...document.querySelectorAll('input, textarea, select')].filter(el => !el.closest('.jobarr-bar') && !isMenuPart(el) && reachable(el));
   }
   // A known field you left blank in your details. Blank voluntary questions are skipped on purpose.
   function noValue(res, rule, label, miss) {
@@ -2364,7 +2387,7 @@ else {
     t.className = 'jobarr-toast';
     lines.forEach(l => { const d = document.createElement('div'); d.textContent = l; t.appendChild(d); });
     t.addEventListener('click', () => { t.remove(); if (onClick) onClick(); });
-    document.body.appendChild(t);
+    (popup() || document.body).appendChild(t);
     if (!onClick) setTimeout(() => t.remove(), 9000);
   }
 
@@ -2385,6 +2408,6 @@ else {
   const wantFor = (data, el, label) => { workStatus = data.profile.workStatus || ''; return lookup(data, new Map(), el, label, '').want || ''; };
 
   const X = window.__jobarr = { fill, writeAll, remember, writeFocused, _test: { answerChoices, isBlankOption, openChoices, wantsPhoto, tooAlike, choose, labelOf, similarity, matchRule, placeOf, addJobButton },
-    _lib: { clean, norm, tokens, similarity, sleep, noTail, isConsent, SECRET, choose, isVisible, fields, menuButtons, planSections, matchRule, yesNoPairs, isOn, labelOf, radioGroup, groupQuestion, optionLabel,
+    _lib: { popup, clean, norm, tokens, similarity, sleep, noTail, isConsent, SECRET, choose, isVisible, fields, menuButtons, planSections, matchRule, yesNoPairs, isOn, labelOf, radioGroup, groupQuestion, optionLabel,
       attachFile, attachOnce, isPicker, isSkills, pills, usePicker, fillSkills, isBlankOption, setNative, isCombo, fillCombo, formatFor, pickFromMenu, allMenus, PLACEHOLDER, mark, holder, addBar, write, send, wantFor, ownText, dateCaption, dateFromId, dateMates, leave } };
 })();

@@ -18,6 +18,10 @@ What you enter in its settings (contact details, work history, education, answer
 
 Jobarr looks at pages on common job sites to see whether there is an application form. If you allow it on every site, it does the same there. This check happens on your device, and nothing is filled until you press a button.
 
+## The Android app
+
+The app keeps the same details on your phone, in its own private storage. It also keeps job sites signed in, including sign-ins that would normally end when a browser closes, for up to a week. Choose **Sign out of all sites** in its menu to clear them. Deleting the app deletes all of it.
+
 ## Google user data
 
 Jobarr's use of information received from Google APIs follows the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use), including the Limited Use requirements. It is used only for your backup, and is never sold, used for ads, or read by people.

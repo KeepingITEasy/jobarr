@@ -28,7 +28,13 @@
   ];
   const DONE = /(thank you|thanks) for (applying|your application|submitting your application|your interest)|application (has been |was |is )?(successfully )?(submitted|received|complete\b)|you('ve| have) (successfully )?applied/i;
 
+  const popup = () => [...document.querySelectorAll('dialog[open]')].filter(d => d.matches(':modal')).pop() || null;
+  // LinkedIn applies in a pop-up on top of the posting. The page behind it is never an application.
+  const LINKEDIN = /(^|\.)linkedin\.com$/.test(location.hostname);
+  const easyApply = () => [...document.querySelectorAll('dialog[open], [role=dialog]')].some(d => shown(d) && /^\s*(apply to |easy apply\b)/i.test((d.getAttribute('aria-label') || '') || (d.querySelector('h1, h2, h3') || d).textContent.trim().slice(0, 200)));
+
   function looksLikeApplication() {
+    if (LINKEDIN) return easyApply();
     const all = [...document.querySelectorAll('input, select, textarea, [aria-haspopup=listbox]')];
     // A sign-in page. Some applications also ask for a new password at the end, but those want your resume too.
     if (all.some(e => e.type === 'password' && shown(e)) && (!all.some(e => e.type === 'file') || all.filter(shown).length < 7)) return false;
@@ -67,6 +73,7 @@
   };
   function belongs() {
     if (looksLikeApplication()) { memory.set('flow', flowOf()); return true; }
+    if (LINKEDIN) return false;
     const signIn = [...document.querySelectorAll('input[type=password]')].some(shown);
     return !signIn && APPLY.test(location.pathname) && memory.get('flow') === flowOf() && !DONE.test((document.body.innerText || '').slice(0, 60000));
   }
@@ -172,7 +179,14 @@
     if (memory.get('hidden') === flowOf()) { hide(); return; }
     if (!host) build();
     // Page builders sometimes throw away what they did not add themselves.
-    if (!host.isConnected) { document.documentElement.appendChild(host); ui.stay(); }
+    // Inside a true pop-up window when one is open, because nothing outside it can be pressed.
+    const inside = popup(), home = inside || document.documentElement;
+    if (host.parentNode === home) return;
+    if (host.isConnected && host.popover) host.hidePopover();
+    host.popover = inside ? 'manual' : null;
+    home.appendChild(host);
+    if (inside) { host.style.cssText = 'position:fixed;inset:auto;margin:0;padding:0;border:0;width:0;height:0;overflow:visible;background:transparent;'; host.showPopover(); } else host.style.cssText = '';
+    ui.stay();
   }
   function hide() { if (host) { host.remove(); host = null; ui = null; } }
 
@@ -206,5 +220,5 @@
   });
   const setting = async () => { try { const d = (await chrome.storage.local.get('jobarr')).jobarr || {}; on = d.showPanel !== false; } catch (e) { on = false; } };
   chrome.storage.onChanged.addListener(async c => { if (c.jobarr) { const was = on; await setting(); if (was !== on) check(); } });
-  setting().then(() => { check(); watch.observe(document.documentElement, { childList: true, subtree: true }); });
+  setting().then(() => { check(); watch.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] }); });
 })();
