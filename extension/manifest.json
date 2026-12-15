@@ -1,0 +1,120 @@
+{
+  "manifest_version": 3,
+  "name": "Jobarr",
+  "version": "1.12.0",
+  "description": "Stores your job application details, fills application forms for you, and drafts answers in your own voice.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Jobarr",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.myworkdayjobs.com/*",
+        "https://*.myworkdaysite.com/*",
+        "https://*.icims.com/*",
+        "https://*.greenhouse.io/*",
+        "https://*.lever.co/*",
+        "https://*.ashbyhq.com/*",
+        "https://*.smartrecruiters.com/*",
+        "https://*.jobvite.com/*",
+        "https://*.taleo.net/*",
+        "https://*.workable.com/*",
+        "https://*.bamboohr.com/*",
+        "https://*.successfactors.com/*",
+        "https://*.successfactors.eu/*",
+        "https://*.oraclecloud.com/*",
+        "https://*.ultipro.com/*",
+        "https://*.paylocity.com/*",
+        "https://*.paycomonline.net/*",
+        "https://*.breezy.hr/*",
+        "https://*.recruitee.com/*",
+        "https://*.applytojob.com/*",
+        "https://*.dayforcehcm.com/*",
+        "https://*.eightfold.ai/*",
+        "https://*.avature.net/*",
+        "https://*.rippling.com/*",
+        "https://*.indeed.com/*"
+      ],
+      "js": [
+        "panel.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "activeTab",
+    "scripting",
+    "contextMenus",
+    "identity",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.openai.com/*",
+    "https://api.anthropic.com/*",
+    "https://www.googleapis.com/*",
+    "https://*.myworkdayjobs.com/*",
+    "https://*.myworkdaysite.com/*",
+    "https://*.icims.com/*",
+    "https://*.greenhouse.io/*",
+    "https://*.lever.co/*",
+    "https://*.ashbyhq.com/*",
+    "https://*.smartrecruiters.com/*",
+    "https://*.jobvite.com/*",
+    "https://*.taleo.net/*",
+    "https://*.workable.com/*",
+    "https://*.bamboohr.com/*",
+    "https://*.successfactors.com/*",
+    "https://*.successfactors.eu/*",
+    "https://*.oraclecloud.com/*",
+    "https://*.ultipro.com/*",
+    "https://*.paylocity.com/*",
+    "https://*.paycomonline.net/*",
+    "https://*.breezy.hr/*",
+    "https://*.recruitee.com/*",
+    "https://*.applytojob.com/*",
+    "https://*.dayforcehcm.com/*",
+    "https://*.eightfold.ai/*",
+    "https://*.avature.net/*",
+    "https://*.rippling.com/*",
+    "https://*.indeed.com/*"
+  ],
+  "optional_host_permissions": [
+    "<all_urls>"
+  ],
+  "commands": {
+    "fill-page": {
+      "suggested_key": {
+        "default": "Alt+Shift+F"
+      },
+      "description": "Fill this page"
+    },
+    "teach-page": {
+      "suggested_key": {
+        "default": "Alt+Shift+T"
+      },
+      "description": "Teach Jobarr to fill this page"
+    }
+  }
+}

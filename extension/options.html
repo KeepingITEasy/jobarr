@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jobarr: my details</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <img src="icons/icon128.png" alt="">
+    <div>
+      <h1>Jobarr</h1>
+      <div class="muted">Enter it once here. Everything stays in this browser.</div>
+    </div>
+  </div>
+
+  <nav>
+    <a href="#details">My details</a>
+    <a href="#jobs">Work history</a>
+    <a href="#skills">Skills and websites</a>
+    <a href="#references">References</a>
+    <a href="#resume">Resume, letter, photo</a>
+    <a href="#voice">My voice</a>
+    <a href="#answers">Saved answers</a>
+    <a href="#taught">Taught</a>
+    <a href="#ai">AI</a>
+    <a href="#backup">Backup</a>
+    <a href="#more">More</a>
+    <span id="saved"></span>
+  </nav>
+
+  <div id="details"></div>
+
+  <section class="card" id="jobs">
+    <h2>Work history</h2>
+    <p class="muted">Most recent job first. If a form has room for three jobs, the first three are used.</p>
+    <div class="field">
+      <label for="historyFile">Fill this in from a text file (title, employer, location, dates, then what you did)</label>
+      <input type="file" id="historyFile" accept=".txt,.md,text/plain">
+      <div id="historyResult" class="small" style="white-space:pre-line;margin-top:6px"></div>
+    </div>
+    <div id="jobList"></div>
+    <div class="field"><button id="addJob">Add a job</button></div>
+  </section>
+
+  <section class="card" id="skills">
+    <h2>Skills and websites</h2>
+    <p class="muted">Jobarr adds these where a form asks for skills or websites, best ones first. On forms with a fixed list, it only picks skills that are really in it.</p>
+    <div class="field">
+      <label for="skillsFile">Add skills from a text file (one per line, or separated by commas)</label>
+      <input type="file" id="skillsFile" accept=".txt,.md,.csv,text/plain">
+      <div id="skillsResult" class="small" style="margin-top:6px"></div>
+    </div>
+    <div class="field"><label for="skillsText">Skills, one per line</label><textarea id="skillsText" rows="11"></textarea></div>
+    <div class="field">
+      <label for="sitesFile">Add websites from a text file</label>
+      <input type="file" id="sitesFile" accept=".txt,.md,.csv,text/plain">
+      <div id="sitesResult" class="small" style="margin-top:6px"></div>
+    </div>
+    <div class="field"><label for="sitesText">Websites, one per line</label><textarea id="sitesText" rows="5"></textarea></div>
+  </section>
+
+  <section class="card" id="references">
+    <h2>References</h2>
+    <p class="muted">Used in order for "Reference 1", "Reference 2" and so on. Leave any you don't need blank. They are never sent to the AI.</p>
+    <div id="referenceList"></div>
+    <div class="field"><button id="addReference">Add a reference</button></div>
+  </section>
+
+  <section class="card" id="resume">
+    <h2>Resume, cover letter and headshot</h2>
+    <p class="muted">These are attached to the "Upload resume" and "Upload cover letter" boxes on a form. The AI also reads them: the resume for your real experience, the cover letter for how you write. PDF, Word (.docx) and text files can be read.</p>
+    <div class="field">
+      <label for="resumeFile">Resume</label>
+      <div class="row">
+        <input type="file" id="resumeFile" accept=".pdf,.doc,.docx,.rtf,.txt">
+        <button id="resumeClear" class="danger" hidden>Remove file</button>
+      </div>
+      <div id="resumeName" class="muted small"></div>
+    </div>
+    <div class="field">
+      <label for="coverFile">Cover letter</label>
+      <div class="row">
+        <input type="file" id="coverFile" accept=".pdf,.doc,.docx,.rtf,.txt">
+        <button id="coverClear" class="danger" hidden>Remove file</button>
+      </div>
+      <div id="coverName" class="muted small"></div>
+    </div>
+    <div class="field">
+      <label for="photoFile">Headshot (attached only where a form asks for a photo, never sent to the AI)</label>
+      <div class="row">
+        <input type="file" id="photoFile" accept=".jpg,.jpeg,.png,image/jpeg,image/png">
+        <button id="photoClear" class="danger" hidden>Remove file</button>
+      </div>
+      <div id="photoName" class="muted small"></div>
+    </div>
+    <div class="field">
+      <label for="coverText">Cover letter text (goes into forms that have a cover letter box to type in)</label>
+      <textarea id="coverText" rows="10"></textarea>
+    </div>
+  </section>
+
+  <section class="card" id="voice">
+    <h2>My voice</h2>
+    <p class="muted">Answers copy the way you write. The AI learns that from three things you wrote yourself: your cover letter file, the box below, and your saved answers. Write the box the way you would say it out loud.</p>
+    <div class="field">
+      <label for="about">About me, in my own words (what I do, what I care about at work, what I want next)</label>
+      <textarea id="about" rows="5"></textarea>
+    </div>
+    <div class="field">
+      <label for="facts">Facts you told Jobarr (added when it asks you something on a page, edit or delete any)</label>
+      <textarea id="facts" rows="4"></textarea>
+    </div>
+    <div class="field">
+      <label for="notes">Extra rules for the AI (for example: "never say team player", "keep it casual", "British spelling")</label>
+      <textarea id="notes" rows="3"></textarea>
+    </div>
+    <div class="field" style="max-width:230px">
+      <label for="length">Answer length</label>
+      <select id="length">
+        <option value="short">Short</option>
+        <option value="medium">Medium</option>
+        <option value="long">Long</option>
+      </select>
+    </div>
+  </section>
+
+  <section class="card" id="answers">
+    <h2>Saved answers</h2>
+    <p class="muted">Questions you get asked again and again. When a form asks something close to one of these, Jobarr fills your answer in without using AI. "Save answer" and "Remember what I typed" add to this list.</p>
+    <div id="answerList"></div>
+    <div class="field"><button id="addAnswer">Add an answer</button></div>
+  </section>
+
+  <section class="card" id="taught">
+    <h2>What you taught Jobarr</h2>
+    <p class="muted">Answers you set by selecting an area on a form. Open a form, press the Jobarr button, then "Teach by selecting an area". Jobarr fills these first, before anything else.</p>
+    <div id="taughtList"></div>
+  </section>
+
+  <section class="card" id="ai">
+    <h2>AI for open questions</h2>
+    <p class="muted">Tried from top to bottom. If one fails, the next takes over on its own. An AI with no key is skipped. Keys are stored only in this browser.</p>
+    <div id="providers"></div>
+    <div class="field">
+      <label class="check"><input type="checkbox" id="autoDraft"> <span>Write the essay answers automatically when I fill a page</span></label>
+    </div>
+  </section>
+
+  <section class="card" id="backup">
+    <h2>Google Drive backup</h2>
+    <p class="muted">Checks every hour, and when something has changed saves a new copy to "App Backups/Jobarr" in your own Google Drive. The newest 11 copies are kept. Each copy includes your details, references, saved answers, resume, cover letter and headshot. Your AI keys are never included. Jobarr can only see files it made itself and the folder you point it to.</p>
+    <div id="driveStatus"></div>
+    <div id="driveConflict" class="field" hidden>
+      <div id="driveConflictText"></div>
+      <div class="row" style="margin-top:8px">
+        <button id="driveUse">Restore the Drive copy here</button>
+        <button id="driveReplace" class="danger">Keep what is here</button>
+      </div>
+    </div>
+    <div id="driveFolder" class="field" hidden>
+      <div><strong>Choose your App Backups folder to start backing up.</strong> Jobarr saves only to "App Backups/Jobarr". It never makes an "App Backups" folder itself, so you will not get a second one, and it refuses "App Backups (1)" or any other name.</div>
+      <ol>
+        <li><a id="drivePickerApi" href="https://console.cloud.google.com/apis/library/picker.googleapis.com" target="_blank" rel="noopener">Turn on the Google Picker API</a> (once).</li>
+        <li>Press this and choose your App Backups folder: <button id="driveChoose">Choose App Backups…</button></li>
+      </ol>
+      <div class="muted small">If you see two folders named App Backups, choose the one holding your other apps' folders. If Google's picker does not open, drag the empty Jobarr folder from My Drive into App Backups yourself, then press <button id="driveDragged">I moved it into App Backups</button></div>
+    </div>
+    <div id="driveOn" class="field row" hidden>
+      <button id="driveSignin" hidden>Sign in again</button>
+      <button id="driveNow">Back up now</button>
+      <select id="driveCopies" style="width:auto" aria-label="Copy to restore"></select>
+      <button id="driveRestore">Restore this copy</button>
+      <button id="driveOff" class="danger">Turn off</button>
+    </div>
+    <div id="driveSetup" hidden>
+      <p>One-time setup:</p>
+      <ol>
+        <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> and create a project called Jobarr.</li>
+        <li>With that project selected, <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">turn on the Google Drive API</a>.</li>
+        <li>Set up the <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">sign-in screen</a>: name it Jobarr, choose External, and use your own email. Then under Audience press "Publish app", so Google does not sign you out every week.</li>
+        <li>Under <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a>, create a client of type "Web application". Under "Authorized redirect URIs" add this address:
+          <div class="row" style="margin:6px 0"><input type="text" id="driveRedirect" readonly><button id="driveCopy">Copy</button></div></li>
+        <li>Copy the Client ID it gives you (not the secret) and paste it here:</li>
+      </ol>
+      <label for="driveClient">Client ID</label>
+      <div class="row"><input type="text" id="driveClient" placeholder="….apps.googleusercontent.com" autocomplete="off"><button id="driveConnect">Connect</button></div>
+    </div>
+  </section>
+
+  <section class="card" id="more">
+    <h2>More</h2>
+    <div class="field">
+      <label class="check"><input type="checkbox" id="showPanel"> <span>Show the floating Jobarr panel by itself on application pages. It goes away when you leave them.</span></label>
+    </div>
+    <div class="field">
+      <label class="check"><input type="checkbox" id="frames"> <span>Work on every site. Without this, the panel only shows on the common job sites (Workday, iCIMS, Greenhouse, Lever and others), and some forms embedded in company career pages cannot be filled. The browser will ask to let Jobarr read all sites. Jobarr then checks each page for an application form, on your computer only. It fills nothing until you click.</span></label>
+    </div>
+    <div class="field row">
+      <button id="export">Back up to a file</button>
+      <button id="import">Restore from a file</button>
+      <input type="file" id="importFile" accept=".json" hidden>
+      <span class="muted small">The backup leaves out your AI keys, resume, cover letter and headshot files.</span>
+    </div>
+    <p class="muted small" style="margin-top:12px">Shortcut: Alt+Shift+F fills the page you are on. Jobarr never presses Submit and only ticks an agreement box if you taught it that one and the wording is still exactly the same.</p>
+  </section>
+</div>
+<script src="lib/store.js"></script>
+<script src="lib/history.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

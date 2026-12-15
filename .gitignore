@@ -1,0 +1,11 @@
+.DS_Store
+*.zip
+*.pem
+*.key
+*.jks
+*.keystore
+keystore.properties
+local.properties
+.env
+build/
+.gradle/

@@ -1,0 +1,52 @@
+.jobarr-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 6px 0;
+  font: 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #33484a;
+}
+.jobarr-bar button {
+  font: inherit;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #166e6a;
+  background: #fff;
+  color: #166e6a;
+  cursor: pointer;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.jobarr-bar button:hover { background: #e9f4f3; }
+.jobarr-bar button.jobarr-primary { background: #166e6a; color: #fff; }
+.jobarr-bar button.jobarr-primary:hover { background: #0f5a57; }
+/* A question Jobarr has for you, shown under the box it belongs to. */
+.jobarr-ask { flex: 1 1 100%; padding: 10px; border: 1px solid #e08a00; border-radius: 8px; background: #fff8ec; color: #33484a; }
+.jobarr-ask > div:first-child { font-weight: 600; }
+.jobarr-ask textarea { display: block; box-sizing: border-box; width: 100%; min-height: 48px; margin: 6px 0; padding: 6px 8px; border: 1px solid #c9b48c; border-radius: 6px; background: #fff; color: #17292a; font: inherit; }
+.jobarr-ask button + button { margin-left: 6px; }
+.jobarr-status { flex: 1 1 160px; }
+
+.jobarr-hit { outline: 2px solid rgba(46, 158, 107, 0.55) !important; outline-offset: 1px; }
+.jobarr-miss { outline: 2px dashed #e08a00 !important; outline-offset: 1px; }
+
+.jobarr-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483647;
+  max-width: 320px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #15302f;
+  color: #fff;
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
+.jobarr-toast div:first-child { font-weight: 600; }

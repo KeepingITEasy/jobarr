@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jobarr</title>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<div class="popup">
+  <div class="top">
+    <img src="icons/icon48.png" alt="">
+    <h1>Jobarr</h1>
+  </div>
+  <div id="setup" class="muted" hidden>Add your details first, then come back to the application page.</div>
+  <button id="fill" class="primary">Fill this page</button>
+  <button id="writeAll" title="Writes every essay question on the page together, so no two answers are alike">Write all essay answers</button>
+  <button id="teach" title="Click a question on the page, or drag a box around several, and say what goes there">Teach by selecting an area</button>
+  <div id="drive" class="needs" hidden></div>
+  <label class="check"><input type="checkbox" id="autoDraft"> <span>Write the essay answers when I fill a page</span></label>
+  <button id="everywhere" hidden title="The browser will ask to let Jobarr read all sites. It fills nothing until you click.">Show Jobarr by itself on every application</button>
+  <div id="result" aria-live="polite"></div>
+  <button id="addFields" hidden>Add these to my details</button>
+
+  <details id="jobBox">
+    <summary>Job posting (helps the AI)</summary>
+    <p class="muted small" style="margin-top:6px">Paste the job description so answers can talk about this job. It stays until you clear it.</p>
+    <textarea id="job" rows="5"></textarea>
+    <div class="row" style="margin-top:6px"><button id="clearJob">Clear</button></div>
+  </details>
+
+  <div class="foot">
+    <button id="remember" title="Save what you typed into fields Jobarr did not know">Remember what I typed</button>
+    <button id="open">My details</button>
+  </div>
+</div>
+<script src="lib/store.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>
