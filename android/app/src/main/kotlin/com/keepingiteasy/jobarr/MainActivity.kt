@@ -114,7 +114,7 @@ class MainActivity : Activity() {
         view = GeckoView(this).apply { importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES } // lets a password manager see sign-in boxes
         val bar = LinearLayout(this)
         fun button(text: String, label: String, weight: Float, act: (View) -> Unit) = bar.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
-            this.text = text; contentDescription = label; isAllCaps = false; textSize = 15f; minWidth = 0; minimumWidth = 0; setPadding(0, 0, 0, 0); setOnClickListener(act)
+            this.text = text; contentDescription = label; isAllCaps = false; textSize = 15f; minWidth = 0; minimumWidth = 0; setPadding(0, 0, 0, 0); setOnClickListener { v -> if (pages.isNotEmpty() || label == "Back") act(v) else say("Jobarr is still starting. Try again.") }
         }, LinearLayout.LayoutParams(0, (52 * px).toInt(), weight))
         button("←", "Back", 0.6f) { goBack() }
         button("Fill", "Fill this page", 1f) { send("fill") }
@@ -201,6 +201,7 @@ class MainActivity : Activity() {
 
     private fun goBack() {
         when {
+            pages.isEmpty() -> moveTaskToBack(true) // still starting
             address.hasFocus() -> { hideKeyboard(); showAddress() }
             page.details && pages.size > 1 -> drop(page) // straight back to the job
             page.back -> page.session.goBack()
@@ -218,7 +219,7 @@ class MainActivity : Activity() {
 
     private fun go(text: String) {
         val t = text.trim()
-        if (t.isEmpty()) return
+        if (t.isEmpty() || pages.isEmpty()) return
         val url = when {
             Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(t) -> t
             !t.contains(' ') && Regex("^[\\w-]+(\\.[\\w-]+)+(:\\d+)?([/?#].*)?$").matches(t) -> "https://$t"
@@ -252,7 +253,8 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
-        port?.postMessage(JSONObject().put("run", "keep"))
+        if (begun) port?.postMessage(JSONObject().put("run", "keep"))
+        if (!begun) return // nothing new to keep yet
         val p = pages.lastOrNull { !it.details && it.url.startsWith("http") }
         runCatching { if (p?.state != null) stateFile.writeText(p.state.toString()) }
     }
