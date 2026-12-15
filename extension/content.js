@@ -2032,7 +2032,7 @@ else {
     const taught = X.applyTaught ? await X.applyTaught(data) : { filled: 0, els: new Set(), ai: [] };
     res.filled += taught.filled;
     res.agreed = taught.agreed || 0;
-    (taught.changed || []).forEach(l => res.yours.push(l));
+    (taught.changed || []).forEach(l => { if (!res.yours.includes(l)) res.yours.push(l); });
     taught.ai.forEach(item => { addBar(item); res.questions++; open.push(item); });
 
     for (const el of all) {
@@ -2375,7 +2375,7 @@ else {
     (res.tidied || []).forEach(t => lines.push(t));
     if (res.fixed) lines.push('Removed your own details from a reference section.');
     if (res.agreed) lines.push('Ticked ' + res.agreed + (res.agreed === 1 ? ' agreement' : ' agreements') + ' you taught. The wording has not changed.');
-    if (res.yours.length) lines.push(res.yours.length + ' consent or signature ' + (res.yours.length === 1 ? 'field is' : 'fields are') + ' left for you.');
+    if (res.yours.length) lines.push(res.yours.length + ' consent or signature ' + (res.yours.length === 1 ? 'field is' : 'fields are') + ' left for you, outlined on the page. Jobarr never signs for you unless you Teach it that exact box.');
     if (res.unknown.length) lines.push(res.unknown.length + ' it did not know (dashed outline).');
     lines.push('Check everything before you submit.');
     say(lines);

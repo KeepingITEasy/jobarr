@@ -253,11 +253,10 @@
   // Called first when a page is filled. Never replaces something already there.
   X.applyTaught = async data => {
     const res = { filled: 0, els: new Set(), ai: [], agreed: 0, changed: [] };
-    if (!data.taught.length) return res;
     for (const t of withCustom(data, targets())) {
       const r = ruleFor(data, t);
-      if (t.agree && !r && !t.read() && data.taught.some(x => x.use.agree && x.site === SITE && norm(x.label) === norm(t.label))) {
-        // Taught once, but it says something else now. That needs your eyes.
+      if (t.agree && !r && !t.read()) {
+        // Never taught, or it says something else now. Point it out, so it does not look missed.
         res.changed.push(t.label);
         L.mark(spot(t), 'jobarr-miss');
       }
