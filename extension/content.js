@@ -1605,8 +1605,13 @@ else {
     const q = document.createElement('div');
     q.textContent = question;
     const input = document.createElement('textarea');
-    input.rows = 2;
-    input.placeholder = 'Rough notes are fine';
+    input.rows = 5;
+    input.placeholder = 'Type what you remember. Rough notes are fine, the AI tidies the wording.';
+    input.setAttribute('aria-label', question);
+    input.spellcheck = true;
+    // Grows as you write, up to a point, so nothing you typed scrolls out of sight.
+    const grow = () => { input.style.setProperty('height', 'auto', 'important'); input.style.setProperty('height', Math.min(360, input.scrollHeight + 2) + 'px', 'important'); };
+    input.addEventListener('input', grow);
     const row = document.createElement('div');
     const add = (text, cls, fn) => {
       const b = document.createElement('button');
@@ -1624,7 +1629,7 @@ else {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = o;
-      b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); input.value = (input.value.trim() ? input.value.trim() + '\n' : '') + o; input.focus(); });
+      b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); input.value = (input.value.trim() ? input.value.trim() + '\n' : '') + o; grow(); input.focus(); input.setSelectionRange(input.value.length, input.value.length); });
       chips.appendChild(b);
     });
     box.append(q);

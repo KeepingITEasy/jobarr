@@ -1,36 +1,82 @@
-.jobarr-bar {
+/* Some sites style every button, box and line of text on the page. The class is repeated so these rules win over theirs. */
+.jobarr-bar.jobarr-bar.jobarr-bar, .jobarr-bar.jobarr-bar.jobarr-bar * {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif !important;
+  font-style: normal !important;
+  line-height: 1.5 !important;
+  letter-spacing: normal !important;
+  word-spacing: normal !important;
+  text-transform: none !important;
+  text-indent: 0 !important;
+  text-align: left !important;
+  text-shadow: none !important;
+  white-space: normal !important;
+  float: none !important;
+  position: static !important;
+  transform: none !important;
+  opacity: 1 !important;
+  max-height: none !important;
+  box-sizing: border-box !important;
+  column-count: auto !important;
+}
+.jobarr-bar.jobarr-bar.jobarr-bar {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
+  height: auto !important;
   margin: 6px 0;
-  font: 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
-  color: #33484a;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: #33484a !important;
 }
-.jobarr-bar button {
-  font: inherit;
-  margin: 0;
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid #166e6a;
-  background: #fff;
-  color: #166e6a;
+.jobarr-bar.jobarr-bar.jobarr-bar div, .jobarr-bar.jobarr-bar.jobarr-bar span { height: auto !important; min-height: 0 !important; font-size: inherit !important; color: inherit !important; }
+.jobarr-bar.jobarr-bar.jobarr-bar button {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 4px 10px !important;
+  border: 1px solid #166e6a !important;
+  border-radius: 6px !important;
+  background: #fff !important;
+  box-shadow: none !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: #166e6a !important;
   cursor: pointer;
-  width: auto;
-  height: auto;
-  min-height: 0;
-  text-transform: none;
-  letter-spacing: 0;
 }
-.jobarr-bar button:hover { background: #e9f4f3; }
-.jobarr-bar button.jobarr-primary { background: #166e6a; color: #fff; }
-.jobarr-bar button.jobarr-primary:hover { background: #0f5a57; }
+.jobarr-bar.jobarr-bar.jobarr-bar button::before, .jobarr-bar.jobarr-bar.jobarr-bar button::after { content: none !important; }
+.jobarr-bar.jobarr-bar.jobarr-bar button:hover { background: #e9f4f3 !important; }
+.jobarr-bar.jobarr-bar.jobarr-bar button.jobarr-primary { background: #166e6a !important; color: #fff !important; }
+.jobarr-bar.jobarr-bar.jobarr-bar button.jobarr-primary:hover { background: #0f5a57 !important; }
 /* A question Jobarr has for you, shown under the box it belongs to. */
-.jobarr-ask { flex: 1 1 100%; padding: 10px; border: 1px solid #e08a00; border-radius: 8px; background: #fff8ec; color: #33484a; }
-.jobarr-ask > div:first-child { font-weight: 600; }
-.jobarr-ask textarea { display: block; box-sizing: border-box; width: 100%; min-height: 48px; margin: 6px 0; padding: 6px 8px; border: 1px solid #c9b48c; border-radius: 6px; background: #fff; color: #17292a; font: inherit; }
-.jobarr-ask button + button { margin-left: 6px; }
-.jobarr-status { flex: 1 1 160px; }
+.jobarr-bar.jobarr-bar.jobarr-bar .jobarr-ask { display: flex; flex-direction: column; gap: 10px; flex: 1 1 100%; min-width: 0; margin: 4px 0 !important; padding: 14px !important; border: 1px solid #e08a00; border-radius: 8px; background: #fff8ec; font-size: 14px !important; }
+.jobarr-bar.jobarr-bar.jobarr-bar .jobarr-ask > div { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 !important; padding: 0 !important; }
+.jobarr-bar.jobarr-bar.jobarr-bar .jobarr-ask > div:first-child { font-size: 15px !important; font-weight: 600 !important; color: #17292a !important; }
+.jobarr-bar.jobarr-bar.jobarr-bar .jobarr-ask button { padding: 7px 12px !important; font-size: 14px !important; }
+.jobarr-bar.jobarr-bar.jobarr-bar .jobarr-ask textarea {
+  display: block !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 132px !important;
+  margin: 0 !important;
+  padding: 10px 12px !important;
+  border: 1px solid #8a7a55 !important;
+  border-radius: 6px !important;
+  background: #fff !important;
+  box-shadow: none !important;
+  color: #17292a !important;
+  font-size: 15px !important;
+  font-weight: 400 !important;
+  white-space: pre-wrap !important;
+  overflow: auto !important;
+  resize: vertical !important;
+}
+.jobarr-bar.jobarr-bar.jobarr-bar .jobarr-ask textarea:focus { outline: 2px solid #166e6a !important; outline-offset: 1px; }
+.jobarr-bar.jobarr-bar.jobarr-bar .jobarr-ask textarea::placeholder { color: #66787a !important; opacity: 1 !important; }
+.jobarr-bar.jobarr-bar.jobarr-bar .jobarr-status { flex: 1 1 160px; }
 
 .jobarr-hit { outline: 2px solid rgba(46, 158, 107, 0.55) !important; outline-offset: 1px; }
 .jobarr-miss { outline: 2px dashed #e08a00 !important; outline-offset: 1px; }
@@ -45,8 +91,9 @@
   border-radius: 10px;
   background: #15302f;
   color: #fff;
-  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif !important;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
   cursor: pointer;
 }
 .jobarr-toast div:first-child { font-weight: 600; }
+.jobarr-toast div { margin: 0 !important; padding: 0 !important; font-size: 13px !important; line-height: 1.45 !important; color: #fff !important; }
