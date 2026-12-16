@@ -95,6 +95,7 @@
     button:disabled { opacity: .6; cursor: default; }
     .main { width: 100%; padding: 9px 8px; background: #166e6a; color: #fff; font-weight: 600; }
     .main:hover { background: #0f5a57; }
+    .main.stop, .main.stop:hover { background: #a3261b; border-color: #a3261b; color: #fff; }
     .row { display: flex; gap: 6px; margin-top: 6px; }
     .row button { flex: 1; font-size: 12px; }
     .x { border: 0; background: transparent; color: #4b6163; padding: 2px 7px; font-size: 16px; line-height: 1.2; }
@@ -133,12 +134,31 @@
       say.textContent = !alive() ? 'Jobarr was updated. Refresh this page to keep using it.' : !r || !r.ok ? 'Jobarr could not do that here. Refresh the page, or use the Jobarr button in the toolbar.' : tell(r);
     };
     const n = (c, one, many) => c + ' ' + (c === 1 ? one : many);
-    const fill = btn('Fill this page', 'main', 'Fills this page from your saved details. It never submits.', job('fill', 'Filling…', r => [
+    const start = job('fill', 'Filling…', r => r.stopped ? 'Stopped. ' + n(r.filled, 'field', 'fields') + ' filled, the rest left alone.' : [
       'Filled ' + n(r.filled, 'field', 'fields') + '.', r.already ? r.already + ' already had something.' : '',
       r.questions ? n(r.questions, 'open question', 'open questions') + (r.drafting ? ', writing now.' : '. Press "Write".') : '',
       r.choices ? 'Working out ' + r.choices + ' more.' : '',
       r.missing.length ? 'Not in your details: ' + r.missing.slice(0, 5).join(', ') + '.' : '',
-      r.agreed ? 'Ticked ' + n(r.agreed, 'agreement', 'agreements') + ' you taught.' : '', r.yours.length ? 'Other agreements are left for you.' : '', 'Check it before you continue.'].filter(Boolean).join(' ')));
+      r.agreed ? 'Ticked ' + n(r.agreed, 'agreement', 'agreements') + ' you taught.' : '', r.yours.length ? 'Other agreements are left for you.' : '', 'Check it before you continue.'].filter(Boolean).join(' '));
+    // While Jobarr is working, the same button stops it.
+    let asking = false, working = false;
+    const face = halting => {
+      const on = asking || working;
+      fill.textContent = !on ? 'Fill this page' : halting ? 'Stopping…' : 'Stop';
+      fill.title = on ? 'Stops filling and writing. What is already filled stays.' : 'Fills this page from your saved details. It never submits.';
+      fill.classList.toggle('stop', on);
+      fill.disabled = on && !!halting;
+    };
+    const fill = btn('Fill this page', 'main', 'Fills this page from your saved details. It never submits.', async b => {
+      if (asking || working) { face(true); await send({ type: 'jobarr-stop' }); return; }
+      asking = true;
+      const going = start({}); // the button stays on, so it can stop the fill
+      face();
+      await going;
+      asking = false;
+      face();
+    });
+    window.__jobarrBusy = (on, halting) => { working = on; face(halting); };
     const write = btn('Write', '', 'Writes every essay answer on this page', job('writeAll', 'Looking for questions…', r => r.writing ? 'Writing ' + n(r.writing, 'answer', 'answers') + ' now.' : r.choices ? 'Working out ' + r.choices + ' more.' : r.kept ? 'Every essay box already has an answer.' : 'No essay questions on this page.'));
     const teach = btn('Teach', '', 'Select an area and say what goes there', async b => { await job('teach', '', () => '')(b); small(true); });
     const keep = btn('Remember', '', 'Saves what you typed so Jobarr can fill it next time', job('remember', 'Saving…', r => r.remembered ? 'Saved ' + n(r.remembered, 'answer', 'answers') + ' for next time.' : 'Nothing new to save here.'));

@@ -23,10 +23,14 @@ async function readyFrames(tabId) {
 }
 
 // Runs one of the page filler's functions in the tab (and in embedded forms when allowed).
+const stops = new Map(); // when you last pressed Stop in each tab
+const stoppedSince = (tabId, t) => (stops.get(tabId) || 0) >= t;
 async function run(tabId, fn, args, frameId) {
+  const began = Date.now();
   const one = async id => {
     const target = { tabId, frameIds: [id] };
     await within(8000, inject(target));
+    if (['fill', 'writeAll'].includes(fn) && stoppedSince(tabId, began)) return [{ filled: 0, stopped: true }];
     const out = await chrome.scripting.executeScript({ target, injectImmediately: true, func: (name, a) => window.__jobarr && window.__jobarr[name](a), args: [fn, args || {}] });
     return out.map(o => o.result).filter(Boolean);
   };
@@ -38,13 +42,14 @@ async function run(tabId, fn, args, frameId) {
 }
 
 function sum(results) {
-  const total = { filled: 0, already: 0, questions: 0, choices: 0, agreed: 0, unknown: [], missing: [], yours: [] };
+  const total = { filled: 0, already: 0, questions: 0, choices: 0, agreed: 0, stopped: false, unknown: [], missing: [], yours: [] };
   for (const r of results) {
     total.filled += r.filled || 0;
     total.already += r.already || 0;
     total.questions += r.questions || 0;
     total.choices += r.choices || 0;
     total.agreed += r.agreed || 0;
+    total.stopped = total.stopped || !!r.stopped;
     total.unknown.push(...(r.unknown || []));
     total.missing.push(...(r.missing || []));
     total.yours.push(...(r.yours || []));
@@ -106,7 +111,16 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg.type === 'jobarr-teach-stop') return done(run(sender.tab.id, 'teachStop').then(() => ({ ok: true })));
   // Presses the form's own "Add more" link, which only works from inside the page.
   if (msg.type === 'jobarr-press') return done(chrome.scripting.executeScript({ target: { tabId: sender.tab.id, frameIds: [sender.frameId || 0] }, world: 'MAIN', func: () => { const b = document.querySelector('[data-jobarr-press]'); if (b) b.click(); } }).then(() => ({ ok: true })));
-  if (msg.type === 'jobarr-ai') return done(JobarrAI.generate(msg));
+  if (msg.type === 'jobarr-stop') {
+    const id = msg.tabId || (sender.tab && sender.tab.id);
+    stops.set(id, Date.now());
+    return done(chrome.tabs.sendMessage(id, { type: 'jobarr-halt' }).catch(() => {}).then(() => ({ ok: true })));
+  }
+  if (msg.type === 'jobarr-busy') return done(chrome.tabs.sendMessage(sender.tab.id, { type: 'jobarr-busy', on: msg.on, frameId: sender.frameId }, { frameId: 0 }).catch(() => ({ shown: false })));
+  if (msg.type === 'jobarr-ai') {
+    const began = Date.now(), id = sender.tab && sender.tab.id;
+    return done(JobarrAI.generate(Object.assign({}, msg, { stopped: () => stoppedSince(id, began) })));
+  }
   if (msg.type === 'jobarr-drive') return done(JobarrDrive.run(msg));
   if (msg.type === 'jobarr-test') return done(JobarrAI.test(msg.provider));
 });

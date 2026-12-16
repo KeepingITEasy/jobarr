@@ -302,6 +302,7 @@
     if (!anyKey) return { ok: false, error: 'Add an AI key in Jobarr settings first.' };
 
     for (const p of data.ai.order) {
+      if (req.stopped && req.stopped()) return { ok: false, stopped: true, error: 'Stopped.' }; // never moves on to another AI after Stop
       const key = (data.ai.keys[p] || '').trim();
       if (!key) continue;
       try {

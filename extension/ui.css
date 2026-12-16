@@ -101,3 +101,5 @@ nav #saved { margin-left: auto; color: var(--muted); font-size: 12px; }
 .popup .foot { display: flex; justify-content: space-between; margin-top: 12px; }
 
 .needs { color: #d98a1f; margin: 2px 0 8px; }
+
+button.primary.stop, button.primary.stop:hover { background: #a3261b; border-color: #a3261b; color: #fff; }

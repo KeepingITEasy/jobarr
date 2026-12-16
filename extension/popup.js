@@ -53,13 +53,19 @@ async function init() {
 
   $('#open').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
+  let filling = false;
+  const face = () => { $('#fill').textContent = filling ? 'Stop' : 'Fill this page'; $('#fill').classList.toggle('stop', filling); };
   $('#fill').addEventListener('click', async () => {
     const tab = await activeTab();
-    $('#fill').disabled = true;
+    if (filling) { show(['Stopping…']); chrome.runtime.sendMessage({ type: 'jobarr-stop', tabId: tab.id }); return; }
+    filling = true;
+    face();
     show(['Filling…']);
     const r = await chrome.runtime.sendMessage({ type: 'jobarr-run', tabId: tab.id, autoDraft: $('#autoDraft').checked });
-    $('#fill').disabled = false;
+    filling = false;
+    face();
     if (!r || !r.ok) { show(['Jobarr cannot run on this page.']); return; }
+    if (r.stopped) { show(['Stopped. Filled ' + r.filled + (r.filled === 1 ? ' field' : ' fields') + ' and left the rest alone.']); return; }
     const lines = ['Filled ' + r.filled + (r.filled === 1 ? ' field.' : ' fields.') + (r.already ? ' ' + r.already + ' already had something.' : '')];
     if (r.questions) lines.push(r.questions + ' open ' + (r.questions === 1 ? 'question' : 'questions') + ($('#autoDraft').checked ? ': writing now on the page.' : ': press "Write all essay answers", or "Write it for me" under each one.'));
     if (r.choices) lines.push('Working out ' + r.choices + ' more ' + (r.choices === 1 ? 'field' : 'fields') + ' on the page now. Where it is unsure, pick one of its suggestions.');

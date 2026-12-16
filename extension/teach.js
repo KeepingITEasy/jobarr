@@ -254,6 +254,7 @@
   X.applyTaught = async data => {
     const res = { filled: 0, els: new Set(), ai: [], agreed: 0, changed: [] };
     for (const t of withCustom(data, targets())) {
+      if (L.halted()) break;
       const r = ruleFor(data, t);
       if (t.agree && !r && !t.read()) {
         // Never taught, or it says something else now. Point it out, so it does not look missed.
@@ -516,7 +517,7 @@
       let ok = 0, ai = 0;
       const failed = [];
       for (const { t, use } of todo) {
-        if (use.ai && L.isSkills(t.el)) { const r = await L.fillSkills(t.el, d); if (r.added || L.pills(t.el).length) ok++; else failed.push(t.label); continue; }
+        if (use.ai && L.isSkills(t.el)) { const r = await L.track(L.fillSkills(t.el, d, true)); if (r.added || L.pills(t.el).length) ok++; else failed.push(t.label); continue; }
         if (use.ai) { ai++; const api = L.addBar({ el: t.el, label: t.label, kind: t.el.tagName === 'TEXTAREA' ? 'long' : 'short' }); if (!t.read()) L.write(api, null); continue; }
         if (t.kind === 'file' && t.el.files.length) { ok++; continue; }
         const v = valueOf(d, { use });

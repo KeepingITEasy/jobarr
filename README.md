@@ -7,6 +7,8 @@ Jobarr keeps your job application details in one place, fills in application for
 ## What it does
 
 - **Fills the page you are on:** contact details, work history, education, skills, websites, resume, cover letter and headshot.
+- **Leaves your answers alone:** a field that already has something in it is never changed.
+- **Stops when you say so:** press **Stop** on the page, or Esc, while it is filling or writing. What is already filled stays.
 - **Shows up by itself** as a small floating panel on application pages, and goes away when you leave.
 - **Learns from you:** press Teach, select a question, and say what goes there.
 - **Drafts essay answers** with your own AI key (Gemini, OpenAI or Claude, in the order you choose). This is optional.

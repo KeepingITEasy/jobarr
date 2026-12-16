@@ -4,18 +4,75 @@
   if (window.__jobarr) return;
   const J = self.Jobarr;
   // Buttons and notes left by an older copy of Jobarr no longer work after a reload.
-  // Their notes do say which fields the AI filled, so those can be checked against your own history.
-  const guessed = new WeakSet();
-  document.querySelectorAll('.jobarr-bar').forEach(n => {
-    if (!/\b(Written|Filled|Picked) with (Gemini|OpenAI|Claude)\b/.test(n.textContent)) return;
-    let p = n.previousElementSibling;
-    while (p && p.matches('.jobarr-bar')) p = p.previousElementSibling;
-    if (p) (p.matches('input, textarea, select') ? [p] : [...p.querySelectorAll('input, textarea, select')]).forEach(e => guessed.add(e));
-  });
-  document.querySelectorAll('.jobarr-bar, .jobarr-toast').forEach(n => n.remove());
+  document.querySelectorAll('.jobarr-bar, .jobarr-toast, jobarr-stop').forEach(n => n.remove());
 
   const STOP = new Set('a an the to of you your are do does did is in for and or please we our this that with have has will be at on it us if any as can would'.split(' '));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  // ---------- stopping ----------
+
+  // Everything Jobarr does by itself on a page is tracked here, so one Stop ends all of it. Each step looks at halt.on before it goes on.
+  const busy = new Set();
+  let halt;
+  const fresh = () => { halt = { on: false }; halt.wait = new Promise(ok => { halt.go = ok; }); };
+  fresh();
+  const STOPPED = 'Stopped before this one.';
+  function track(p) {
+    const q = Promise.resolve(p).catch(() => {}).then(() => { busy.delete(q); if (!busy.size) fresh(); stopButton(); });
+    busy.add(q);
+    stopButton();
+    return p;
+  }
+  function stop() {
+    if (!busy.size || halt.on) return false;
+    halt.on = true;
+    halt.go();
+    stopButton();
+    return true;
+  }
+  // Waits for a stop to finish before anything new starts.
+  const ready = async () => { while (halt.on) await Promise.all([...busy]); };
+  const askAI = msg => Promise.race([send(msg), halt.wait.then(() => ({ ok: false, stopped: true, error: 'Stopped.' }))]);
+
+  // The button sits at the top of the page. A form inside another page asks the outer page to show it, where it can always be seen.
+  let stopHost = null, stopTimer = 0, told = false, outer = false;
+  const inner = new Set();
+  function stopButton() {
+    const on = busy.size > 0;
+    if (window !== window.top && told !== on) {
+      told = on;
+      send({ type: 'jobarr-busy', on }).then(r => { outer = !!(r && r.shown); if (outer && stopHost) { stopHost.remove(); stopHost = null; } });
+    }
+    const any = on || inner.size > 0;
+    if (window.__jobarrBusy) window.__jobarrBusy(any, halt.on);
+    if (!any) { clearTimeout(stopTimer); stopTimer = 0; if (stopHost) { stopHost.remove(); stopHost = null; } return; }
+    if (stopHost) { if (halt.on) { const b = stopHost.button; b.textContent = 'Stopping\u2026'; b.disabled = true; } return; }
+    if (!stopTimer) stopTimer = setTimeout(() => { stopTimer = 0; if ((busy.size || inner.size) && !outer) showStop(); }, 250);
+  }
+  function showStop() {
+    const host = document.createElement('jobarr-stop'), root = host.attachShadow({ mode: 'closed' }), sheet = new CSSStyleSheet();
+    sheet.replaceSync(`button { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2147483647; min-height: 44px; padding: 8px 22px; border: 2px solid #fff; border-radius: 22px; background: #a3261b; color: #fff; font: 600 15px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; box-shadow: 0 6px 22px rgba(0,0,0,.35); }
+      button:hover { background: #8a1d14; } button:focus-visible { outline: 3px solid #e08a00; outline-offset: 2px; } button:disabled { opacity: .75; cursor: default; }`);
+    root.adoptedStyleSheets = [sheet];
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Stop Jobarr';
+    b.title = 'Stops filling and writing. What is already filled stays.';
+    b.addEventListener('click', e => { if (!e.isTrusted) return; e.preventDefault(); e.stopPropagation(); stop(); inner.clear(); send({ type: 'jobarr-stop' }); stopButton(); });
+    root.appendChild(b);
+    host.button = b;
+    stopHost = host;
+    const inside = popup();
+    if (inside) { host.popover = 'manual'; host.style.cssText = 'position:fixed;inset:0 0 auto 0;margin:0;padding:0;border:0;width:100%;height:0;overflow:visible;background:transparent;'; }
+    (inside || document.documentElement).appendChild(host);
+    if (inside) host.showPopover();
+  }
+  addEventListener('keydown', e => { if (e.isTrusted && e.key === 'Escape' && (stop() || inner.size)) { inner.clear(); send({ type: 'jobarr-stop' }); stopButton(); } }, true);
+  if (window !== window.top) addEventListener('pagehide', () => { if (told) send({ type: 'jobarr-busy', on: false }); });
+  try { chrome.runtime.onMessage.addListener((m, from, reply) => {
+    if (m && m.type === 'jobarr-halt') stop();
+    if (m && m.type === 'jobarr-busy' && window === window.top) { if (m.on) inner.add(m.frameId); else inner.delete(m.frameId); stopButton(); reply({ shown: true }); }
+  }); } catch (e) { /* Jobarr was reloaded */ }
   const norm = s => (s || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_\-\[\]\.\/]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
   const clean = s => (s || '').replace(/\(\s*(required|optional)\s*\)/ig, '').replace(/[*✱]/g, '').replace(/\s+/g, ' ').trim();
   // Crude stemming so "leaving" and "leave" count as the same word.
@@ -637,17 +694,15 @@
     return /\bconsent|\bi agree\b|do you agree|acknowledg|\bcertify\b|\battest|signature|\bhereby\b|background check|drug (test|screen)|\bread (and|&) (understand|understood|agree|accept)|\b(have|has) read\b.{0,60}\b(agreement|terms|policy|notice|statement|disclosure)|\bi (accept|understand and)\b|terms (and|&|of) (conditions|use|service)/i.test(label);
   }
 
-  // An older fill may have put your own details into a reference. Finds those so they can be replaced.
-  function clearOwnDetails(data, plan) {
+  // Your own details sitting in a reference's boxes. Remember skips those, so they are not saved as a reference.
+  function ownDetails(data, plan) {
     const p = data.profile;
     const digits = s => (s || '').replace(/\D/g, '').slice(-10);
     const same = { firstName: p.firstName, lastName: p.lastName, name: J.valueFor(data, 'fullName'), email: p.email, company: p.currentCompany, title: p.currentTitle };
     const entries = [...plan].filter(([el, c]) => c.kind === 'reference' && c.key && c.key !== 'all' && 'value' in el && el.value);
     const isMine = ([el, c]) => c.key === 'phone' ? digits(el.value).length === 10 && digits(el.value) === digits(p.phone) : !!same[c.key] && norm(el.value) === norm(same[c.key]);
     const bad = new Set(entries.filter(e => ['email', 'phone'].includes(e[1].key) && isMine(e)).map(e => e[1].index));
-    let n = 0;
-    entries.filter(e => bad.has(e[1].index) && isMine(e)).forEach(([el]) => { setNative(el, ''); n++; });
-    return n;
+    return new Set(entries.filter(e => bad.has(e[1].index) && isMine(e)).map(e => e[0]));
   }
 
   // ---------- writing values so the page's own code notices ----------
@@ -733,6 +788,8 @@
   }
 
   // Type-to-search dropdowns (best effort): type the value, then click the matching choice.
+  // A search box that is empty but shows the chosen answer beside it.
+  const comboHeld = el => { const s = el.closest('[class*=control]'); return !!s && !!s.querySelector('[class*=ingle-value], [class*=ingleValue], [class*=multi-value], [class*=multiValue]'); };
   async function fillCombo(el, want, key) {
     el.focus();
     el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
@@ -744,14 +801,15 @@
     for (const w of wants) {
       setNative(el, w);
       // Lists that search online can take a couple of seconds.
-      for (let i = 0; i < 8 && !o; i++) {
+      for (let i = 0; i < 8 && !o && !halt.on; i++) {
         await sleep(i ? 300 : 450);
         opts = comboOptions(el);
         o = choose(opts, w, key);
       }
       if (!o && opts.length === 1) o = opts[0];
-      if (o) break;
+      if (o || halt.on) break;
     }
+    if (!o && halt.on) { setNative(el, ''); el.blur(); return false; }
     if (!o) {
       setNative(el, '');
       await sleep(300);
@@ -829,18 +887,6 @@
     const p = menuPanel(btn), i = p && p.querySelector('input');
     return i && isVisible(i) ? i : null;
   }
-  // Puts a dropdown back to "make a selection".
-  async function clearMenu(btn) {
-    if (PLACEHOLDER.test(ownText(btn))) return true;
-    press(btn);
-    await sleep(400);
-    const o = menuItems(btn, []).find(i => PLACEHOLDER.test(i.text));
-    if (!o) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); if (btn.getAttribute('aria-expanded') === 'true') press(btn); return false; }
-    press(o.el);
-    await sleep(200);
-    return true;
-  }
-
   // Opens a dropdown and waits for its choices, which some sites fetch first. One that is open already stays open.
   async function openMenu(btn, added) {
     if (btn.getAttribute('aria-expanded') !== 'true') press(btn);
@@ -879,16 +925,16 @@
         let last = before, still = 0;
         setNative(box, q);
         ['keydown', 'keyup'].forEach(t => box.dispatchEvent(new KeyboardEvent(t, { key: q.slice(-1), bubbles: true })));
-        for (let i = 0; i < 12 && !o && still < 2; i++) {
+        for (let i = 0; i < 12 && !o && still < 2 && !halt.on; i++) {
           await sleep(300);
           o = choose(menuItems(btn, added), want, key);
           const now = seen();
           still = now && now !== before && now === last ? still + 1 : 0; // the results are in and none fit
           last = now;
         }
-        if (o) break;
+        if (o || halt.on) break;
       }
-      if (!o) { // search found nothing: go back to the whole list
+      if (!o && !halt.on) { // search found nothing: go back to the whole list
         setNative(box, '');
         box.dispatchEvent(new KeyboardEvent('keyup', { key: 'Backspace', bubbles: true }));
         await sleep(key === 'school' ? 0 : 700);
@@ -1135,8 +1181,7 @@
       } else if (el.tagName === 'INPUT' && isCombo(el) && !isPicker(el) && isVisible(el) && !el.value) {
         const label = labelOf(el);
         // Sites that show the chosen value beside an empty search box already have an answer.
-        const shown = el.closest('[class*=control]');
-        if (shown && shown.querySelector('[class*=ingle-value], [class*=ingleValue], [class*=multi-value], [class*=multiValue]')) continue;
+        if (comboHeld(el)) continue;
         if (label) add(el, label, null, { pick: async (i, o) => fillCombo(el, o[i[0]], null), current: () => '', watch: [] });
       }
     }
@@ -1220,6 +1265,7 @@
     };
     const ask = [];
     for (const c of list) {
+      if (halt.on) break;
       if (c.multi) {
         const parts = findSaved(data, c.label).split(' | ').map(norm);
         const idx = c.options.map((o, i) => parts.includes(norm(o)) ? i : -1).filter(i => i >= 0);
@@ -1233,11 +1279,12 @@
     }
     const waiting = new Set(ask);
     if (ask.length) try {
-      const r = await Promise.race([sleep(180000).then(() => ({ ok: false, error: 'The AI took too long.' })), send({ type: 'jobarr-ai', page: pageInfo(), choices: ask.map(c => ({ question: c.question || c.label, help: helpText(c.el), options: c.options || null, multi: !!c.multi, saved: c.saved || '', format: c.format || '', maxLength: c.maxLength || 0 })) })]);
+      const r = await Promise.race([sleep(180000).then(() => ({ ok: false, error: 'The AI took too long.' })), askAI({ type: 'jobarr-ai', page: pageInfo(), choices: ask.map(c => ({ question: c.question || c.label, help: helpText(c.el), options: c.options || null, multi: !!c.multi, saved: c.saved || '', format: c.format || '', maxLength: c.maxLength || 0 })) })]);
       const why = r.ok ? '' : clean(r.error || 'The AI did not answer.').slice(0, 220);
       for (let i = 0; i < ask.length; i++) {
         const c = ask[i], x = (r.ok && r.results[i]) || {};
-        if (c.current()) noteFor(c.el, 'You answered this, so Jobarr left it alone.', c.box);
+        if (halt.on && !c.current()) { noteFor(c.el, STOPPED, c.box); mark(c.box || c.el, 'jobarr-miss'); }
+        else if (c.current()) noteFor(c.el, 'You answered this, so Jobarr left it alone.', c.box);
 else {
           const note = (c.options ? 'Picked' : 'Filled') + ' with ' + r.provider + '. Check it. If you change it, Jobarr will remember.';
           let ok = false;
@@ -1258,7 +1305,7 @@ else {
       // Never leave a field saying "Working it out…" forever.
       waiting.forEach(c => { yours(c, 'Something went wrong here.'); learn(c); });
     } finally { ask.forEach(c => busyEls.delete(c.el)); }
-    if (left.length) {
+    if (left.length && !halt.on) {
       say([left.length + (left.length === 1 ? ' field needs' : ' fields need') + ' a quick answer from you.', 'Click here to go to the first one.'], () => left[0].el.scrollIntoView({ block: 'center' }));
     }
   }
@@ -1374,6 +1421,7 @@ else {
     api.status.textContent = 'Waiting for the answer before it…';
     const job = line.then(() => writeNow(api, tweak, extra || {}));
     line = job.catch(() => {});
+    track(line);
     return job;
   }
 
@@ -1408,39 +1456,41 @@ else {
     }
   }
 
-  // Writes every empty essay box (and any draft of Jobarr's own) in one go. Your own text is left alone.
+  // Writes every empty essay box in one go. A box that has an answer is left alone.
   async function writeAll() {
+    await ready();
     const data = await J.load();
     findEssays(data);
     const apis = fields().filter(e => bars.has(e) && isVisible(e)).map(e => bars.get(e));
     const todo = apis.filter(a => {
       const v = a.item.el.value.trim();
       if (a.ask && a.ask.querySelector('textarea').value.trim()) return false; // you are part way through answering
-      return (!v || v === a.last) && !/^(additional\s*)?(comments?|notes?)\b.{0,12}$/i.test(a.item.label);
+      return !v && !/^(additional\s*)?(comments?|notes?)\b.{0,12}$/i.test(a.item.label);
     });
     const kept = apis.filter(a => !todo.includes(a) && a.item.el.value.trim()).length;
     if (todo.length) {
       todo.forEach(a => { a.status.textContent = 'Writing all ' + todo.length + ' together…'; });
       const job = line.then(() => writeTogether(todo));
       line = job.catch(() => {});
+      track(line);
     }
     const choices = await openChoices(data);
-    if (choices.length) answerChoices(choices).catch(() => {});
+    if (choices.length) track(answerChoices(choices)).catch(() => {});
     if (todo.length || kept) {
       say([todo.length ? 'Jobarr is writing ' + todo.length + (todo.length === 1 ? ' answer.' : ' answers together.') : 'Every essay box already has an answer.',
-        kept ? kept + ' with your own text ' + (kept === 1 ? 'was' : 'were') + ' left alone. Clear a box to have it written.' : ''].filter(Boolean));
+        kept ? kept + ' already had an answer and ' + (kept === 1 ? 'was' : 'were') + ' left alone. Clear a box to have it written again.' : ''].filter(Boolean));
     }
     return { writing: todo.length, kept, choices: choices.length };
   }
 
   async function writeTogether(apis) {
+    if (halt.on) { apis.forEach(a => { a.status.textContent = 'Stopped.'; }); return; }
     const named = apis.filter(a => a.item.label);
-    const before = new Map(apis.map(a => [a, a.item.el.value]));
     const redo = [];
     if (named.length > 1) {
       const set = new Set(named);
       const others = written(null).filter(o => !set.has(bars.get(o.el)));
-      const r = await send({
+      const r = await askAI({
         type: 'jobarr-ai', page: pageInfo(), others: others.map(o => ({ q: o.q, a: o.a })),
         items: named.map(a => ({ question: asks(a.item), help: helpText(a.item.el), kind: a.item.kind, maxLength: a.item.el.maxLength > 0 ? a.item.el.maxLength : 0 }))
       });
@@ -1449,7 +1499,8 @@ else {
       const placed = others.map(o => o.a);
       named.forEach((a, i) => {
         const el = a.item.el, x = r.results[i] || {};
-        if (el.value !== before.get(a)) { a.status.textContent = 'You typed here, so Jobarr left it alone.'; placed.push(el.value); return; }
+        if (halt.on) { a.status.textContent = 'Stopped.'; return; }
+        if (el.value.trim()) { a.status.textContent = 'You typed here, so Jobarr left it alone.'; placed.push(el.value); return; }
         closeAsk(a);
         if (x.need) { setNative(el, ''); a.last = ''; askNeed(a, x.need, null, {}, x.options); return; }
         if (!x.text || placed.some(p => tooAlike(x.text, p, ignore))) { setNative(el, ''); a.last = ''; a.status.textContent = 'Making this one more different…'; redo.push(a); return; }
@@ -1461,7 +1512,11 @@ else {
       });
     } else redo.push(...named);
     // Any that came out too close, or went missing, are written again with the finished ones in view.
-    for (const a of redo.concat(apis.filter(a => !a.item.label))) await writeNow(a, null, {});
+    for (const a of redo.concat(apis.filter(a => !a.item.label))) { 
+      if (halt.on) { a.status.textContent = 'Stopped.'; continue; }
+      if (a.item.el.value.trim()) { a.status.textContent = 'You typed here, so Jobarr left it alone.'; continue; }
+      await writeNow(a, null, {});
+    }
     const waiting = apis.filter(a => a.ask);
     if (waiting.length) {
       say(['Jobarr needs a quick answer from you on ' + waiting.length + (waiting.length === 1 ? ' question.' : ' questions.'), 'Click here to go to the first one.'], () => {
@@ -1473,6 +1528,7 @@ else {
 
   async function writeNow(api, tweak, extra) {
     const el = api.item.el;
+    if (halt.on) { api.status.textContent = 'Stopped.'; return false; }
     const typed = el.value.trim();
     if (tweak && !typed) { api.status.textContent = 'Nothing to shorten yet.'; return false; }
     if (!api.item.label) {
@@ -1495,7 +1551,7 @@ else {
     };
     let r, why = '';
     for (let i = 0; i < 3; i++) {
-      r = await send(req);
+      r = await askAI(req);
       if (!r.ok || r.need) break;
       why = tweak ? '' : others.map(o => tooAlike(r.text, o.a, ignore)).find(Boolean) || '';
       if (!why) break;
@@ -1506,6 +1562,7 @@ else {
       askNeed(api, r.need, tweak, extra, r.options);
       return false;
     }
+    if (el.value.trim() !== typed) { api.status.textContent = 'You typed here, so Jobarr left it alone.'; return false; }
     setNative(el, r.text);
     api.last = el.value.trim();
     mark(el, why ? 'jobarr-miss' : 'jobarr-hit');
@@ -1541,20 +1598,6 @@ else {
   const sameName = (a, b) => { const x = norm(a).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(), y = norm(b).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 4 && ((' ' + x + ' ').includes(' ' + y + ' ') || (' ' + y + ' ').includes(' ' + x + ' '))) || similarity(x, y) >= 0.5); };
   const isMenu = el => !/^(input|select|textarea)$/i.test(el.tagName);
   const held = el => isMenu(el) ? (PLACEHOLDER.test(clean(el.textContent)) ? '' : clean(el.textContent)) : el.tagName === 'SELECT' ? (isBlankOption(el.options[el.selectedIndex]) ? '' : clean(el.options[el.selectedIndex].text)) : (el.value || '').trim();
-  async function putIn(el, v, key) {
-    if (el.type === 'checkbox') { if (el.checked !== !!v) el.click(); return true; }
-    if (isMenu(el)) return v ? pickFromMenu(el, v, key) : clearMenu(el);
-    if (el.tagName === 'SELECT') {
-      const opts = [...el.options], o = v ? choose(opts.filter(x => !isBlankOption(x)).map(x => ({ text: x.text, value: x.value })), v, key) : opts.find(isBlankOption);
-      if (!o) return false;
-      setNative(el, o.value);
-      return true;
-    }
-    setNative(el, v ? formatFor(el, v) : '');
-    if (el.getAttribute('role') === 'spinbutton') await sleep(60);
-    leave(el);
-    return true;
-  }
   const okField = el => !/^(checkbox|radio|file|password)$/.test(el.type) && !el.disabled && !el.readOnly;
 
   // Choosing a country makes some sites rebuild the state list. Places such new fields in the entry they belong to.
@@ -1603,6 +1646,7 @@ else {
     const have = () => pills(el).flatMap(skillNames);
     const tags = isTags(el);
     for (const want of wants) {
+      if (halt.on) break;
       if (have().some(h => h === plainWord(want))) continue;
       if (key === 'skill' && wants.length > 7) noteFor(pickerBox(el), 'Picking your skills: ' + (wants.indexOf(want) + 1) + ' of ' + wants.length + '…');
       const kept = pills(el), n = kept.length, before = pickerItems(el).map(i => i.text).join('|');
@@ -1614,7 +1658,7 @@ else {
       if (tags) {
         // This list searches as you type. Enter would take whatever is highlighted, so it is never pressed.
         let fresh = false; // until the search starts, the list still shows the one before
-        for (let i = 0; i < 80; i++) {
+        for (let i = 0; i < 80 && !halt.on; i++) {
           await sleep(60);
           const list = tagList(el), now = list.map(x => x.textContent).join('|');
           if (now !== shown) fresh = true;
@@ -1625,7 +1669,7 @@ else {
           if (hit || still >= 3) break;
         }
       } else enter(el);
-      for (let i = 0; i < 20 && !tags; i++) {
+      for (let i = 0; i < 20 && !tags && !halt.on; i++) {
         await sleep(200);
         if (pills(el).length > n) break;
         const items = pickerItems(el), now = items.map(x => x.text).join('|');
@@ -1652,9 +1696,9 @@ else {
           if (x) { press(x); await sleep(250); }
         }
         if (have().includes(plainWord(want))) out.added++;
-        else out.missed.push(want);
+        else if (!halt.on) out.missed.push(want);
       } else if (pills(el).length > n) out.added++;
-      else out.missed.push(want);
+      else if (!halt.on) out.missed.push(want);
     }
     if (el.value) setNative(el, '');
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
@@ -1665,19 +1709,33 @@ else {
     return out;
   }
   // Skills come from your list. Without one, the AI suggests some, and they are still picked one at a time.
-  async function fillSkills(el, data) {
+  // A box that already holds skills is left alone, unless Jobarr was stopped part way through it or you ask for more.
+  const unfinished = new WeakSet();
+  async function fillSkills(el, data, more) {
     const label = labelOf(el) || 'Skills', had = pills(el).length;
+    if (had && !more && !unfinished.has(el)) {
+      const there = pills(el).flatMap(skillNames), rest = data.skills.filter(x => !there.includes(plainWord(x)));
+      noteFor(pickerBox(el), 'This already has skills, so Jobarr left it alone.', null, rest.length ? [{ text: 'Add mine too', use: async () => { await ready(); await track(fillSkills(el, data, true)); } }] : null);
+      return { added: 0, missed: [], there: true };
+    }
     let list = data.skills, by = '';
     if (!list.length && had) return { added: 0, missed: [] };
     if (!list.length) {
       noteFor(pickerBox(el), 'Choosing skills with AI…');
-      const r = await send({ type: 'jobarr-ai', page: pageInfo(), others: [], items: [{ question: 'List 11 of my real skills that fit this job, best first. Answer with short skill names only, separated by commas.', help: '', kind: 'short', maxLength: 0 }] });
+      const r = await askAI({ type: 'jobarr-ai', page: pageInfo(), others: [], items: [{ question: 'List 11 of my real skills that fit this job, best first. Answer with short skill names only, separated by commas.', help: '', kind: 'short', maxLength: 0 }] });
       const text = r && r.ok && r.results && r.results[0] && r.results[0].text;
+      if (halt.on) { noteFor(pickerBox(el), STOPPED); return { added: 0, missed: [] }; }
       if (!text) { noteFor(pickerBox(el), 'No skills saved yet. Add them in Jobarr\u2019s settings, under "Skills and websites".'); return { added: 0, missed: [], none: true }; }
       list = J.parseSkills(text).slice(0, 11);
       by = ' Suggested by ' + r.provider + ', so check them.';
     }
     const r = await usePicker(el, list, 'skill');
+    if (halt.on) {
+      unfinished.add(el);
+      noteFor(pickerBox(el), 'Stopped after ' + r.added + '. Press "Fill this page" to pick the rest.');
+      return r;
+    }
+    unfinished.delete(el);
     if (r.added || had) mark(pickerBox(el), 'jobarr-hit');
     noteFor(pickerBox(el), (r.added ? 'Picked ' + r.added + (had ? ' more' : '') + '.' : had ? 'Your skills are already in.' : 'No skills picked.') + (r.missed.length ? ' Not in this form\u2019s list: ' + r.missed.join(', ') + '.' : '') + by);
     return r;
@@ -1706,6 +1764,7 @@ else {
     if (own.some(l => /git ?hub/.test(l))) urls = urls.filter(u => !/github\.com/i.test(u));
     const there = () => new Set(fields().filter(el => el.tagName === 'INPUT' && /^(text|url)$/.test(el.type)).map(el => J.siteKey(el.value)).filter(Boolean));
     for (const u of urls) {
+      if (halt.on) break;
       if (there().has(J.siteKey(u))) continue;
       let el = siteBoxes().find(b => !b.value.trim());
       if (!el) {
@@ -1778,11 +1837,10 @@ else {
       } else if (el.multiple) { noteFor(el, 'An older file is attached. Remove it, then press "Fill this page" again.'); return null; }
       return put();
     };
-    if (same) return !sent[where] || sent[where].mark === fileMark(r) ? 'there' : replace(same);
-    const older = sent[where] && there.find(f => norm(f.name) === norm(sent[where].name));
-    if (older) return replace(older);
+    if (same && (!sent[where] || sent[where].mark === fileMark(r))) return 'there';
     if (there.length) {
-      noteFor(el, '"' + there[0].name + '" is already attached, so Jobarr left it.', null, [{ text: 'Replace it with ' + r.name, use: async () => { const ok = await replace(there[0]); if (ok) noteFor(el, 'Replaced with ' + r.name + '.'); } }]);
+      const old = same || there[0];
+      noteFor(el, same ? 'An earlier copy of "' + old.name + '" is attached, so Jobarr left it.' : '"' + old.name + '" is already attached, so Jobarr left it.', null, [{ text: 'Replace it with ' + r.name, use: async () => { const ok = await replace(old); if (ok) noteFor(el, 'Replaced with ' + r.name + '.'); } }]);
       return 'there';
     }
     return put();
@@ -1838,7 +1896,7 @@ else {
   }
   async function addJobRows(data) {
     const out = { added: 0, short: 0 };
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 20 && !halt.on; i++) {
       const rows = rowsOfJobs();
       const unknown = [...rows.values()].filter(r => (r.employer || r.title) && !data.jobs.some(j => (r.employer && sameName(r.employer, j.employer)) || (r.title && sameName(r.title, j.title)))).length;
       out.short = Math.max(0, data.jobs.length + unknown - rows.size);
@@ -1863,37 +1921,18 @@ else {
   }
 
   const jobName = (data, c) => { const j = c && c.kind === 'job' && !c.skip && jobsOf(data)[c.index]; return j ? [j.title, j.employer].filter(Boolean).join(' at ') : ''; };
-  // True when a description talks about another of your jobs and never about the one it sits under.
-  function wrongJob(data, text, i) {
-    const bare = s => ' ' + norm(s).replace(/[^a-z0-9 ]/g, ' ').replace(/\b(llc|inc|corp|co|ltd)\b/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
-    const t = bare(text), mine = bare(data.jobs[i].employer), says = e => bare(e).trim().length >= 4 && t.includes(bare(e));
-    return !says(mine) && !data.jobs.some((j, n) => n === i && j.duties && norm(j.duties) === norm(text)) && data.jobs.some((j, n) => n !== i && bare(j.employer) !== mine && (says(j.employer) || (j.duties && norm(j.duties) === norm(text))));
-  }
-
-  async function reconcile(data, plan) {
-    const out = { changed: 0, notes: [] }, before = [];
+  function reconcile(data, plan) {
     const rowsOf = kind => {
       const rows = new Map();
       [...plan].filter(([el, c]) => c.kind === kind && okField(el)).forEach(([el, c]) => { if (!rows.has(c.index)) rows.set(c.index, []); rows.get(c.index).push({ el, c }); });
       return [...rows].sort((a, b) => a[0] - b[0]).map(([index, list]) => ({ index, list, val: (k, part) => { const f = list.find(x => x.c.key === k && (part === undefined || x.c.part === part) && held(x.el)); return f ? held(f.el) : ''; } }));
     };
-    const set = async (el, v, key) => {
-      const was = held(el);
-      if (norm(was) === norm(v) || (el.getAttribute('role') === 'spinbutton' && was && +was === +v)) return;
-      if (!(await putIn(el, v, key))) return;
-      before.push({ el, was, key });
-      mark(el, 'jobarr-hit');
-      if (v) out.changed++;
-      return true;
-    };
-
-    // Jobs. A row is fine when everything in it agrees with one of your jobs.
+    // Jobs. A row belongs to the one of your jobs that everything in it agrees with, or else the one with the same employer or title.
     const jobs = data.jobs, rows = jobs.length ? rowsOf('job').filter(r => r.list.some(x => x.c.key === 'employer' || x.c.key === 'title')) : [];
     const yearIn = r => (r.list.filter(x => x.c.key === 'start').map(x => held(x.el)).join(' ').match(/\b(19|20)\d{2}\b/) || [''])[0];
     const test = (r, j) => [[r.val('employer'), j.employer, sameName], [r.val('title'), j.title, sameName], [yearIn(r), (j.start || '').slice(0, 4), (a, b) => a === b]]
       .filter(x => x[0] && x[1]).map(([a, b, same]) => same(a, b));
-    let mixed = false;
-    const used = new Set();
+    const used = new Set(), unsure = [];
     for (const r of rows) {
       const t = jobs.map(j => test(r, j));
       r.empty = !r.val('employer') && !r.val('title') && !yearIn(r);
@@ -1901,65 +1940,37 @@ else {
       const exact = t.map((x, i) => (x.length && x.every(Boolean) ? { i, n: x.length } : null)).filter(Boolean).sort((a, b) => b.n - a.n);
       const free = exact.find(x => !used.has(x.i));
       if (free) { r.job = free.i; used.add(free.i); }
-      else if (exact.length || jobs.some(j => sameName(r.val('employer'), j.employer) || sameName(r.val('title'), j.title))) mixed = r.wrong = true;
-      else r.other = true; // a job you never told Jobarr about
+      else if (exact.length || jobs.some(j => sameName(r.val('employer'), j.employer) || sameName(r.val('title'), j.title))) unsure.push(r);
     }
-    if (mixed) {
-      // Start over from your own list, newest first, leaving jobs Jobarr does not know alone.
-      const order = jobs.map((j, i) => i);
-      let n = 0;
-      rows.filter(r => !r.other).forEach(r => { r.redo = true; r.job = n < order.length ? order[n++] : undefined; });
-      out.notes.push('Put your jobs back in order from your work history.');
-    } else {
-      const left = jobs.map((j, i) => i).filter(i => !used.has(i));
-      rows.filter(r => r.empty).forEach(r => { r.job = left.shift(); });
+    for (const r of unsure) {
+      const free = jobs.map((j, i) => i).filter(i => !used.has(i));
+      const i = [free.find(i => sameName(r.val('employer'), jobs[i].employer)), free.find(i => sameName(r.val('title'), jobs[i].title))].find(x => x !== undefined);
+      if (i === undefined) continue;
+      used.add(i);
+      // The employer of one job with the title or dates of another. Filling in the rest would only add to the mix-up.
+      const other = !sameName(r.val('title'), jobs[i].title) && r.val('title') && jobs.some(j => sameName(r.val('title'), j.title));
+      if (other) { const f = r.list.find(x => ['employer', 'title'].includes(x.c.key) && held(x.el)); if (f) noteFor(f.el, 'This entry mixes two of your jobs, so Jobarr left it alone.'); } else r.job = i;
     }
+    const left = jobs.map((j, i) => i).filter(i => !used.has(i));
+    rows.filter(r => r.empty).forEach(r => { r.job = left.shift(); });
     plan.jobOf = new Map(rows.map(r => [r.index, r.job]));
-    const fixed = new Set();
     // "I currently work here" belongs to the same job as the boxes around it.
-    for (const [el, c] of [...plan]) {
+    const working = new Set();
+    for (const [el, c] of plan) {
       if (c.kind !== 'job' || okField(el) || !plan.jobOf.has(c.index)) continue;
-      const row = c.index, j = plan.jobOf.get(row);
-      if (j === undefined) { c.skip = true; continue; }
-      c.index = j;
-      if (el.type === 'checkbox' && c.key === 'current' && el.checked && jobs[j].end && jobs[j].current !== 'Yes') { el.click(); before.push({ el, was: true }); fixed.add(row); await sleep(150); }
+      const j = plan.jobOf.get(c.index);
+      if (j === undefined) c.skip = true; else c.index = j;
+      if (j !== undefined && c.key === 'current' && el.checked) working.add(j);
+      if (j !== undefined && c.key === 'current' && rows.some(r => r.job === j && !r.empty && r.val('end'))) c.skip = true; // it already says when the job ended
     }
     for (const r of rows) {
       for (const { c } of r.list) { if (r.job === undefined) c.skip = true; else c.index = r.job; }
-      if (!r.redo && r.job !== undefined && !r.empty) {
-        // The right job, but an earlier fill may have guessed its dates or described a different one.
-        for (const k of ['start', 'end']) {
-          const parts = r.list.filter(x => x.c.key === k);
-          const year = parts.map(x => held(x.el)).join(' ').match(/\b\d{4}\b/);
-          const split = parts.filter(x => x.el.getAttribute('role') === 'spinbutton');
-          const off = split.some(x => { const v = sectionValue(data, x.el, Object.assign({}, x.c, { index: r.job })); return v && held(x.el) && +v !== +held(x.el); });
-          const bad = off || (split.some(x => held(x.el)) && split.some(x => !held(x.el))) || parts.some(x => held(x.el) && (guessed.has(x.el) || (bars.get(x.el) || {}).last)) || (year && !/^(19|20)/.test(year[0]));
-          if (!bad) continue;
-          const over = k === 'end' && stillThere(jobs, r.job);
-          for (const { el, c } of parts) { const v = over ? '' : sectionValue(data, el, c); if (v || over) { if (await set(el, v)) fixed.add(r.index); } }
-        }
-        for (const { el, c } of r.list.filter(x => x.c.key === 'duties')) {
-          const now = held(el), own = formatFor(el, (jobs[r.job].duties || '').trim());
-          if (!now || norm(now) === norm(own)) continue;
-          if (wrongJob(data, now, r.job) || (own && (guessed.has(el) || (bars.get(el) || {}).last === now))) { if (await set(el, own)) fixed.add(r.index); }
-        }
-      }
-      if (!r.redo) continue;
-      const seen = new Set();
-      for (const { el, c } of r.list) {
-        const k = c.key + '|' + (c.part || ''), v = r.job === undefined || !c.key || seen.has(k) ? '' : sectionValue(data, el, c);
-        if (c.key) seen.add(k);
-        // The country goes first, because the list of states depends on it.
-        if (c.key === 'state') {
-          // It follows the country, so a wrong one is only emptied here. The main pass picks the right one.
-          if (el.isConnected && held(el) && !choose([{ text: held(el), value: '' }], v, 'state')) await set(el, '');
-          continue;
-        }
-        await set(el, v, c.key === 'country' ? 'country' : '');
-      }
+      if (r.job === undefined) continue;
+      // Dates are only finished when the part that is there agrees with yours, and never given an end while "I work here now" is ticked.
+      const dates = r.list.filter(x => ['start', 'end'].includes(x.c.key));
+      if (dates.some(x => { const now = held(x.el); if (!now) return false; const v = sectionValue(data, x.el, x.c); return !(norm(v) === norm(now) || norm(formatFor(x.el, v || '') || '') === norm(now) || (v && +v === +now)); })) dates.forEach(x => { x.c.skip = true; });
+      if (working.has(r.job)) dates.forEach(x => { if (x.c.key === 'end') x.c.skip = true; });
     }
-
-    if (fixed.size) out.notes.push('Corrected dates or descriptions in ' + fixed.size + (fixed.size === 1 ? ' job.' : ' jobs.'));
 
     // Schools. You have one saved, so it belongs in one entry.
     const mine = (data.profile.school || '').trim();
@@ -1970,30 +1981,13 @@ else {
       const blank = r => !r.list.some(x => x.c.key && held(x.el));
       const keep = schools.find(isMine) || schools.find(blank);
       plan.schoolRow = keep ? keep.index : -1;
-      let cleared = 0;
-      for (const r of schools) {
-        if (r === keep) { r.list.forEach(x => { x.c.index = 0; }); continue; }
-        r.list.forEach(x => { x.c.skip = true; });
-        if (!isMine(r)) { if (blank(r)) for (const { el, c } of r.list) if (!c.key && el.classList.contains('jobarr-hit')) await set(el, ''); continue; }
-        for (const { el } of r.list) await set(el, '');
-        cleared++;
-      }
-      if (cleared) out.notes.push('Emptied ' + cleared + (cleared === 1 ? ' repeat' : ' repeats') + ' of your school.');
+      for (const r of schools) r.list.forEach(x => { if (r === keep) x.c.index = 0; else x.c.skip = true; });
     }
-
-    if (before.length) {
-      const first = before[0].el;
-      noteFor(first, out.notes.join(' '), null, [{ text: 'Put back what was there', use: async () => {
-        for (const b of before.slice().reverse()) await putIn(b.el, b.was, b.key);
-        noteFor(first, 'Put back.');
-      } }]);
-    }
-    return out;
   }
 
   // Pages that redraw themselves can drop what was just put in. Looks again, and fills in what went missing from your jobs.
   async function settle(data, plan) {
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 3 && !halt.on; i++) {
       await sleep(300);
       placeNew(plan);
       let again = 0;
@@ -2016,9 +2010,10 @@ else {
 
   // Two fills at once would open each other's dropdowns, so a second press waits for the first.
   let filling = null;
-  function fill(opts) {
+  async function fill(opts) {
     if (opts && opts.added) return fillNow(opts);
-    if (!filling) filling = fillNow(opts).finally(() => { filling = null; });
+    await ready();
+    if (!filling) filling = track(fillNow(opts).finally(() => { filling = null; }));
     return filling;
   }
   async function fillNow(opts) {
@@ -2042,13 +2037,11 @@ else {
     const namedResume = all.filter(f => f.type === 'file' && /^(resume|cv)\b/.test(norm(f.title || labelOf(f))));
     const oneUpload = all.filter(f => f.type === 'file').length === 1;
     const plan = planSections(all.concat(allMenus()));
-    res.fixed = clearOwnDetails(data, plan);
     res.yours = [];
 
-    // Entries the site filled from your resume, or an earlier fill, are lined up with your own history first.
-    const tidy = await reconcile(data, plan);
-    res.filled += tidy.changed;
-    res.tidied = tidy.notes;
+    // Entries that already have something in them are matched to your own history. Only their empty boxes are filled.
+    reconcile(data, plan);
+    res.tidied = [];
     if (more.added) res.tidied.push('Added ' + more.added + (more.added === 1 ? ' entry' : ' entries') + ' for your other jobs.');
 
     // What you taught Jobarr comes first.
@@ -2059,6 +2052,7 @@ else {
     taught.ai.forEach(item => { addBar(item); res.questions++; open.push(item); });
 
     for (const el of all) {
+      if (halt.on) break;
       if (!el.isConnected || el.disabled || el.readOnly || taught.els.has(el) || (plan.get(el) || {}).skip) continue;
       const tag = el.tagName.toLowerCase();
       const type = (el.type || '').toLowerCase();
@@ -2074,6 +2068,7 @@ else {
         if (isSkills(el)) {
           const r = await fillSkills(el, data);
           res.filled += r.added;
+          if (r.there) res.already++;
           if (r.none) res.missing.push('Skills');
           continue;
         }
@@ -2140,11 +2135,15 @@ else {
         const chosen = el.options[el.selectedIndex];
         if (!isBlankOption(chosen) && el.selectedIndex > 0) { res.already++; continue; }
         const { want, key, rule, miss } = lookup(data, plan, el, label, hint);
-        // A list that starts on a real choice (like "Yearly") already has an answer.
-        const preset = !isBlankOption(chosen);
-        if (!want) { if (preset) { res.already++; continue; } noValue(res, rule, label, miss); if (!rule && miss !== 'skip') mark(el, 'jobarr-miss'); continue; }
+        // A list that starts on a real choice (like "Yearly") already has an answer. It stays, with yours offered when that is different.
+        if (!isBlankOption(chosen)) {
+          const mine = want && !isConsent(label) && choose(options, want, key);
+          if (mine && mine.value !== chosen.value) noteFor(el, 'Left as it was. Your details say ' + clean(mine.text) + '.', null, [{ text: 'Use ' + clean(mine.text), use: async () => { setNative(el, mine.value); mark(el, 'jobarr-hit'); noteFor(el, 'Changed to ' + clean(mine.text) + '.'); } }]);
+          res.already++;
+          continue;
+        }
+        if (!want) { noValue(res, rule, label, miss); if (!rule && miss !== 'skip') mark(el, 'jobarr-miss'); continue; }
         const o = choose(options, want, key) || (rule ? choose(options, findSaved(data, label), '') : null);
-        if (!o && preset) { res.already++; continue; }
         if (!o) { res.unknown.push(label || hint); mark(el, 'jobarr-miss'); continue; }
         setNative(el, o.value);
         mark(el, 'jobarr-hit');
@@ -2153,6 +2152,7 @@ else {
         continue;
       }
 
+      if (isCombo(el) && comboHeld(el)) { res.already++; continue; }
       if (el.value && el.value.trim()) { res.already++; if (tag === 'textarea') addBar({ el, label, kind: 'long', about: jobName(data, plan.get(el)) }); continue; }
 
       // A box labelled just "Name" can still be a signature.
@@ -2227,6 +2227,7 @@ else {
 
     const tried = new Set();
     for (;;) {
+      if (halt.on) break;
       const b = menuButtons().find(x => !tried.has(x));
       if (!b || tried.size > 150) break;
       tried.add(b);
@@ -2245,6 +2246,7 @@ else {
     }
 
     for (const { yes, no, label } of yesNoPairs()) {
+      if (halt.on) break;
       const on = b => isOn(b, b === yes ? no : yes);
       if (taught.els.has(yes)) continue;
       if (on(yes) || on(no)) { res.already++; continue; }
@@ -2257,7 +2259,7 @@ else {
     }
 
     // Some forms only add an entry once the ones before it are filled in.
-    if (more.short && soFar < 20) {
+    if (more.short && soFar < 20 && !halt.on) {
       const late = await addJobRows(data);
       if (late.added) {
         const r = await fill(Object.assign({}, opts, { added: more.added + late.added }));
@@ -2280,19 +2282,28 @@ else {
     }
     open.sort((a, b) => (a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1));
 
+    if (halt.on) {
+      res.stopped = true;
+      res.questions = res.choices = 0;
+      res.unknown = []; res.missing = [];
+      if (res.frame === 'top' || res.filled) say(['Jobarr stopped.', 'It filled ' + res.filled + (res.filled === 1 ? ' field' : ' fields') + ' and left the rest alone. Press "Fill this page" to carry on.']);
+      return res;
+    }
+
     const toWrite = opts.autoDraft ? open : open.filter(i => taught.ai.includes(i));
     if (toWrite.length) {
       const apis = toWrite.map(i => bars.get(i.el));
       apis.forEach(a => { a.status.textContent = 'Writing all ' + apis.length + ' together…'; });
       const job = line.then(() => writeTogether(apis));
       line = job.catch(() => {});
+      track(line);
     }
     const choices = (await openChoices(data)).concat(blanks.slice(0, 40)).sort((a, b) => (a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1));
     res.choices = choices.length;
     const handled = new Set(choices.map(c => c.label));
     res.unknown = res.unknown.filter(l => !handled.has(l));
     if (res.frame === 'top' || res.filled) toast(res, opts);
-    if (choices.length) answerChoices(choices).catch(() => {});
+    if (choices.length) track(answerChoices(choices)).catch(() => {});
     return res;
   }
 
@@ -2303,10 +2314,10 @@ else {
     const doneRadio = new Set();
     const all = fields();
     const plan = planSections(all.concat(allMenus()));
-    clearOwnDetails(data, plan);
+    const mineHere = ownDetails(data, plan);
     const rows = new Map();
     for (const [el, c] of plan) {
-      if (!c.key || c.key === 'all' || c.part) continue;
+      if (!c.key || c.key === 'all' || c.part || mineHere.has(el)) continue;
       const v = c.kind === 'job' && ['state', 'country'].includes(c.key) ? held(el) : el.type === 'checkbox' ? (el.checked ? 'Yes' : '') : el.type === 'radio' || el.tagName === 'BUTTON' ? '' : (el.value || '').trim();
       if (!v) continue;
       if (c.kind === 'school') {
@@ -2396,7 +2407,6 @@ else {
     if (res.questions) lines.push(res.questions + ' open ' + (res.questions === 1 ? 'question' : 'questions') + (opts.autoDraft ? ': writing now.' : ': press "Write all" on the first one, or "Write it for me" under each.'));
     if (res.choices) lines.push('Working out ' + res.choices + ' more ' + (res.choices === 1 ? 'field.' : 'fields.'));
     (res.tidied || []).forEach(t => lines.push(t));
-    if (res.fixed) lines.push('Removed your own details from a reference section.');
     if (res.agreed) lines.push('Ticked ' + res.agreed + (res.agreed === 1 ? ' agreement' : ' agreements') + ' you taught. The wording has not changed.');
     if (res.yours.length) lines.push(res.yours.length + ' consent or signature ' + (res.yours.length === 1 ? 'field is' : 'fields are') + ' left for you, outlined on the page. Jobarr never signs for you unless you Teach it that exact box.');
     if (res.unknown.length) lines.push(res.unknown.length + ' it did not know (dashed outline).');
@@ -2407,7 +2417,7 @@ else {
   // What Jobarr would put in a field today, for the teaching panel.
   const wantFor = (data, el, label) => { workStatus = data.profile.workStatus || ''; return lookup(data, new Map(), el, label, '').want || ''; };
 
-  const X = window.__jobarr = { fill, writeAll, remember, writeFocused, _test: { answerChoices, isBlankOption, openChoices, wantsPhoto, tooAlike, choose, labelOf, similarity, matchRule, placeOf, addJobButton },
-    _lib: { popup, clean, norm, tokens, similarity, sleep, noTail, isConsent, SECRET, choose, isVisible, fields, menuButtons, planSections, matchRule, yesNoPairs, isOn, labelOf, radioGroup, groupQuestion, optionLabel,
+  const X = window.__jobarr = { stop, busyNow: () => busy.size > 0, fill, writeAll, remember, writeFocused, _test: { answerChoices, isBlankOption, openChoices, wantsPhoto, tooAlike, choose, labelOf, similarity, matchRule, placeOf, addJobButton },
+    _lib: { halted: () => halt.on, track, ready, popup, clean, norm, tokens, similarity, sleep, noTail, isConsent, SECRET, choose, isVisible, fields, menuButtons, planSections, matchRule, yesNoPairs, isOn, labelOf, radioGroup, groupQuestion, optionLabel,
       attachFile, attachOnce, isPicker, isSkills, pills, usePicker, fillSkills, isBlankOption, setNative, isCombo, fillCombo, formatFor, pickFromMenu, allMenus, PLACEHOLDER, mark, holder, addBar, write, send, wantFor, ownText, dateCaption, dateFromId, dateMates, leave } };
 })();
