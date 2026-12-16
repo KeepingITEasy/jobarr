@@ -1,5 +1,6 @@
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
+import java.util.Properties
 import java.util.zip.CRC32
 
 plugins { id("com.android.application") }
@@ -52,7 +53,16 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { buildConfig = true }
-    buildTypes { release { isMinifyEnabled = false } }
+    // The signing key is kept beside this project, never in it. Without it, the release build is left unsigned.
+    val signing = rootProject.file("../../Jobarr-Signing/keystore.properties")
+    if (signing.exists()) signingConfigs.create("release") {
+        val p = Properties().apply { signing.inputStream().use { load(it) } }
+        storeFile = signing.resolveSibling(p.getProperty("storeFile"))
+        storePassword = p.getProperty("storePassword")
+        keyAlias = p.getProperty("keyAlias")
+        keyPassword = p.getProperty("storePassword")
+    }
+    buildTypes { release { isMinifyEnabled = false; signingConfig = signingConfigs.findByName("release") } }
 }
 
 androidComponents.onVariants { v ->

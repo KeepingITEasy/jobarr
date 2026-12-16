@@ -32,7 +32,7 @@ import java.io.File
 /** A small browser with the Jobarr extension built in. Sites stay signed in between visits. */
 class MainActivity : Activity() {
     /** One open page. A link that opens a new window goes on top, and Back returns to the one below. */
-    private class Page(val session: GeckoSession) { var url = ""; var back = false; var forward = false; var state: GeckoSession.SessionState? = null; var details = false }
+    private class Page(val session: GeckoSession) { var url = ""; var back = false; var forward = false; var state: GeckoSession.SessionState? = null; var details = false; var loads = 0 }
 
     companion object {
         private var runtime: GeckoRuntime? = null
@@ -227,7 +227,26 @@ class MainActivity : Activity() {
         }
         hideKeyboard()
         while (page.details && pages.size > 1) drop(page)
-        page.session.loadUri(url)
+        load(url)
+    }
+
+    /** Loads an address. If the page has not even started after a while it is stuck, so a fresh one takes its place. */
+    private fun load(url: String, again: Boolean = true) {
+        val p = page
+        val before = p.loads
+        p.session.loadUri(url)
+        if (again) view.postDelayed({
+            val i = pages.indexOf(p)
+            if (i < 0 || p.loads != before || isDestroyed) return@postDelayed
+            val fresh = Page(newSession())
+            pages[i] = fresh
+            listen(fresh)
+            fresh.session.open(runtime!!)
+            show()
+            p.session.close()
+            if (fresh === page) load(url, false)
+            else fresh.session.loadUri(url)
+        }, 7000)
     }
 
     /** A link opened with Jobarr, or text shared to it. */
@@ -267,7 +286,7 @@ class MainActivity : Activity() {
         val s = p.session
         s.promptDelegate = prompts
         s.progressDelegate = object : GeckoSession.ProgressDelegate {
-            override fun onPageStart(session: GeckoSession, url: String) { if (p === page) progress.visibility = View.VISIBLE }
+            override fun onPageStart(session: GeckoSession, url: String) { p.loads++; if (p === page) progress.visibility = View.VISIBLE }
             override fun onPageStop(session: GeckoSession, success: Boolean) { if (p === page) progress.visibility = View.INVISIBLE }
             override fun onProgressChange(session: GeckoSession, n: Int) { if (p === page) progress.progress = n }
             override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) { p.state = state }
