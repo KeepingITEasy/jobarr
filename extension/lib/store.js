@@ -14,7 +14,7 @@
     { key: 'pronouns', label: 'Pronouns', group: 'you', re: 'pronoun' },
     { key: 'email', label: 'Email', group: 'you', ac: ['email'], re: 'e-?\\s*mail' },
     { key: 'phone', label: 'Phone', group: 'you', ac: ['tel', 'tel-national'], re: 'phone|mobile|\\bcell\\b|telephone' },
-    { key: 'address1', label: 'Street address', group: 'you', ac: ['address-line1', 'street-address'], re: 'address(\\s*line)?\\s*1|street|\\baddress\\b' },
+    { key: 'address1', label: 'Street address', group: 'you', ac: ['address-line1', 'street-address'], re: 'address(\\s*line)?\\s*1|street|\\baddress\\b(?!\\s*(line\\s*)?[2-9])' },
     { key: 'address2', label: 'Apt, suite', group: 'you', ac: ['address-line2'], re: 'address(\\s*line)?\\s*2|\\bapt\\b|apartment|suite|\\bunit\\b' },
     { key: 'city', label: 'City', group: 'you', ac: ['address-level2'], re: '\\bcity\\b|\\btown\\b' },
     { key: 'state', label: 'State / province', group: 'you', ac: ['address-level1'], re: '\\bstate\\b|province|\\bregion\\b' },

@@ -678,6 +678,11 @@
       if (country || inUS) return { want: inUS ? 'Yes' : 'No', key: '', rule: null };
     }
     const rule = matchRule(el, label, hint);
+    // "Confirm email" has to say the same as the email already on the form.
+    if (!c && rule && rule.key === 'email' && /\b(confirm|verify|repeat|re-?(enter|type))\b/i.test(label)) {
+      const first = fields().find(f => f !== el && !plan.get(f) && /^(text|email)$/.test(f.type) && f.value.includes('@') && (matchRule(f, labelOf(f), '') || {}).key === 'email');
+      if (first) return { want: first.value.trim(), key: 'email', rule };
+    }
     // Never put your own details in a section about somebody else.
     if (c && rule && (c.kind === 'school' ? ['school', 'city', 'state', 'country', 'location', 'currentTitle', 'currentCompany'].includes(rule.key) : rule.group === 'you' || ABOUT_ME.includes(rule.key))) return { want: '', key: '', rule: null };
     if (rule && rule.key === 'workStatus' && /^are you\b/i.test(label) && data.profile.workStatus) {
@@ -748,6 +753,7 @@
   }
 
   function mark(el, cls) {
+    if (el.closest) el = el.closest('.ant-select') || el;
     el = whole(el);
     el.classList.remove('jobarr-hit', 'jobarr-miss');
     el.classList.add(cls);
@@ -781,6 +787,55 @@
     return el.getAttribute('role') === 'combobox' || el.getAttribute('aria-autocomplete') === 'list' || el.getAttribute('aria-haspopup') === 'listbox';
   }
 
+  // "Ant" dropdowns (Dayforce): a search box, sometimes locked, with the chosen answer shown beside it. The list only holds the rows in view.
+  const antBox = el => el.closest('.ant-select');
+  const antShown = el => { const b = antBox(el), i = b && b.querySelector('.ant-select-selection-item'); return i ? clean(i.getAttribute('title') || i.textContent) : ''; };
+  const locked = el => el.disabled || (el.readOnly && !(isCombo(el) && antBox(el)));
+  const antList = el => { const l = document.getElementById(el.getAttribute('aria-controls') || ''); return l && l.closest('.ant-select-dropdown'); };
+  const antRows = el => { const l = antList(el); return l ? [...l.querySelectorAll('.ant-select-item-option')].filter(o => !o.classList.contains('ant-select-item-option-disabled')).map(o => ({ text: clean(o.getAttribute('title') || o.textContent), value: '', el: o })) : []; };
+  async function antOpen(el) {
+    if (el.getAttribute('aria-expanded') !== 'true') { el.focus(); antBox(el).querySelector('.ant-select-selector').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window })); }
+    // Some lists are fetched when they open.
+    for (let i = 0; i < 15 && !antRows(el).length && !halt.on; i++) await sleep(i ? 200 : 120);
+  }
+  async function antClose(el) {
+    if (!el.readOnly && el.value) setNative(el, '');
+    if (el.getAttribute('aria-expanded') === 'true') el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
+    el.blur();
+    await sleep(120);
+  }
+  // Goes down the whole list, stopping at the first row that fits.
+  async function antWalk(el, fits) {
+    const seen = new Map(), l = antList(el), box = l && l.querySelector('.rc-virtual-list-holder');
+    if (box) { box.scrollTop = 0; await sleep(60); }
+    for (let i = 0; i < 60 && !halt.on; i++) {
+      const rows = antRows(el);
+      rows.forEach(r => seen.set(r.text, r));
+      const hit = fits && fits(rows);
+      if (hit) return { hit, texts: [...seen.keys()] };
+      if (!box || box.scrollTop + box.clientHeight >= box.scrollHeight - 2) break;
+      box.scrollTop += box.clientHeight * 0.8;
+      await sleep(60);
+    }
+    return { hit: null, texts: [...seen.keys()] };
+  }
+  async function fillAnt(el, want, key) {
+    await antOpen(el);
+    // An exact answer wins over one that is only close, so the whole list is looked at first.
+    let { texts } = await antWalk(el);
+    const o = !halt.on && choose(texts.map(t => ({ text: t, value: '' })), want, key);
+    if (!o) { await antClose(el); return false; }
+    if (!el.readOnly) { setNative(el, o.text); await sleep(250); }
+    let { hit } = await antWalk(el, rows => rows.find(r => r.text === o.text));
+    if (!hit && !el.readOnly) { setNative(el, ''); await sleep(250); hit = (await antWalk(el, rows => rows.find(r => r.text === o.text))).hit; }
+    if (!hit || halt.on) { await antClose(el); return false; }
+    hit.el.click();
+    for (let i = 0; i < 10 && !antShown(el); i++) await sleep(100);
+    const ok = !!antShown(el);
+    await antClose(el);
+    return ok;
+  }
+
   function comboOptions(el) {
     const id = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
     const box = (id && document.getElementById(id)) || document.querySelector('[role=listbox]');
@@ -789,8 +844,9 @@
 
   // Type-to-search dropdowns (best effort): type the value, then click the matching choice.
   // A search box that is empty but shows the chosen answer beside it.
-  const comboHeld = el => { const s = el.closest('[class*=control]'); return !!s && !!s.querySelector('[class*=ingle-value], [class*=ingleValue], [class*=multi-value], [class*=multiValue]'); };
+  const comboHeld = el => { if (antBox(el)) return !!antShown(el); const s = el.closest('[class*=control]'); return !!s && !!s.querySelector('[class*=ingle-value], [class*=ingleValue], [class*=multi-value], [class*=multiValue]'); };
   async function fillCombo(el, want, key) {
+    if (antBox(el)) return fillAnt(el, want, key);
     el.focus();
     el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     // "Springfield, NJ" is often listed as "Springfield, New Jersey, United States".
@@ -952,7 +1008,8 @@
   }
 
   function accepts(el, name, type) {
-    const list = (el.accept || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
+    // Some sites leave out the dots: "doc,docx,pdf".
+    const list = (el.accept || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean).map(x => /^[a-z0-9]+$/.test(x) ? '.' + x : x);
     return !list.length || list.some(a => a === '*/*' || a === type || (a.endsWith('/*') && type.startsWith(a.slice(0, -1))) || (a.startsWith('.') && (name.toLowerCase().endsWith(a) || (type === 'image/jpeg' && /^\.jpe?g$/.test(a)))));
   }
   const imagesOnly = el => { const l = (el.accept || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean); return l.length > 0 && l.every(a => /^image\/|^\.(jpe?g|png|gif|webp|heic|bmp)$/.test(a)); };
@@ -1054,6 +1111,7 @@
       await closeMenu(el, added);
       return found;
     }
+    if (antBox(el)) { await antOpen(el); const { texts } = await antWalk(el); await antClose(el); mo.disconnect(); return texts.length > 40 ? [] : texts; }
     el.focus();
     press(el);
     await sleep(350);
@@ -1145,7 +1203,7 @@
       out.push(Object.assign({ el, label, options, rule, saved, yours: (!!rule && rule.group === 'elig') || SECRET.test(label) || (!saved && PERSONAL.test(label)) }, o));
     };
     for (const el of all) {
-      if (el.disabled || el.readOnly || done.has(el)) continue;
+      if (locked(el) || done.has(el)) continue;
       if (el.tagName === 'SELECT') {
         if (!isVisible(el) || !isBlankOption(el.options[el.selectedIndex])) continue;
         const opts = [...el.options].filter(o => !o.disabled && !isBlankOption(o));
@@ -1182,7 +1240,7 @@
         const label = labelOf(el);
         // Sites that show the chosen value beside an empty search box already have an answer.
         if (comboHeld(el)) continue;
-        if (label) add(el, label, null, { pick: async (i, o) => fillCombo(el, o[i[0]], null), current: () => '', watch: [] });
+        if (label) add(el, label, null, { pick: async (i, o) => fillCombo(el, o[i[0]], null), current: () => antBox(el) ? antShown(el) : '', watch: [], observe: antBox(el) || undefined });
       }
     }
     for (const b of menuButtons()) add(b, labelOf(b), null, { pick: async (i, o) => pickFromMenu(b, o[i[0]], null), current: () => PLACEHOLDER.test(ownText(b)) ? '' : ownText(b), watch: [], observe: b });
@@ -1274,7 +1332,7 @@
       }
       if (c.yours) {
         c.all = !!c.observe && !!c.options && c.options.length > 1 && c.options.length <= 5;
-        yours(c, c.consent ? 'This asks you to agree, so it is your call.' : c.observe && c.options && c.options.length < 2 ? 'Jobarr could not read the choices here.' : '', c.all ? c.options.map((o, i) => [i]) : []);
+        yours(c, c.consent ? 'This asks you to agree, so it is your call.' : c.observe && c.options && c.options.length < 2 ? 'Jobarr could not settle this one from its choices.' : '', c.all ? c.options.map((o, i) => [i]) : []);
         learn(c);
       } else { noteFor(c.el, 'Working it out…', c.box); busyEls.add(c.el); ask.push(c); }
     }
@@ -1598,8 +1656,8 @@ else {
 
   const sameName = (a, b) => { const x = norm(a).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(), y = norm(b).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 4 && ((' ' + x + ' ').includes(' ' + y + ' ') || (' ' + y + ' ').includes(' ' + x + ' '))) || similarity(x, y) >= 0.5); };
   const isMenu = el => !/^(input|select|textarea)$/i.test(el.tagName);
-  const held = el => isMenu(el) ? (PLACEHOLDER.test(clean(el.textContent)) ? '' : clean(el.textContent)) : el.tagName === 'SELECT' ? (isBlankOption(el.options[el.selectedIndex]) ? '' : clean(el.options[el.selectedIndex].text)) : (el.value || '').trim();
-  const okField = el => !/^(checkbox|radio|file|password)$/.test(el.type) && !el.disabled && !el.readOnly;
+  const held = el => isCombo(el) && antBox(el) ? antShown(el) : isMenu(el) ? (PLACEHOLDER.test(clean(el.textContent)) ? '' : clean(el.textContent)) : el.tagName === 'SELECT' ? (isBlankOption(el.options[el.selectedIndex]) ? '' : clean(el.options[el.selectedIndex].text)) : (el.value || '').trim();
+  const okField = el => !/^(checkbox|radio|file|password)$/.test(el.type) && !locked(el);
 
   // Choosing a country makes some sites rebuild the state list. Places such new fields in the entry they belong to.
   function placeNew(plan) {
@@ -1791,6 +1849,8 @@ else {
 
   // The files the form already shows next to an upload box: [{ name, node }].
   function attachedTo(el) {
+    const ant = el.closest('.ant-upload-wrapper'), up = ant && ant.querySelector('.ant-upload-list-item');
+    if (up) { const n = up.querySelector('.ant-upload-list-item-name') || up; return [{ name: clean(n.getAttribute('title') || n.textContent), node: n, ant: true }]; }
     const FILE = /([^\\/:*?"<>|\n]{1,120}\.(pdf|docx?|rtf|odt|txt|pages))\b/i;
     const uploads = [...document.querySelectorAll('input[type=file]')];
     let found = [];
@@ -1817,7 +1877,7 @@ else {
     const put = async () => {
       let ok = await attachFile(el, storeKey);
       // Some sites take the file and empty the box at once. Then the file's name on the page is the proof.
-      for (let i = 0; i < 15 && ok === false; i++) { await sleep(200); if (attachedTo(el).some(f => norm(f.name) === norm(r.name))) ok = true; }
+      for (let i = 0; i < 15 && ok === false; i++) { await sleep(200); if (attachedTo(el).some(f => f.ant || norm(f.name) === norm(r.name))) ok = true; }
       if (ok) {
         const all = (await chrome.storage.local.get('jobarrSent')).jobarrSent || {};
         delete all[where];
@@ -1885,10 +1945,24 @@ else {
     });
     return found.find(b => !found.some(o => o !== b && b.contains(o))) || null;
   }
+  // Dayforce folds an entry you saved into a card with an Edit button, and its boxes disappear. Those still count as filled in.
+  const cards = kind => [...document.querySelectorAll('button[test-id$="-edit-button" i]')].filter(b => (kind === 'job' ? /^work/i : /^edu/i).test(b.getAttribute('test-id'))).map(b => norm((b.closest('form') || b.parentElement.parentElement).textContent));
+  // Which of your jobs are on those cards, and how many cards hold a job you never saved in Jobarr.
+  function savedJobs(jobs) {
+    const on = new Set();
+    let other = 0;
+    for (const t of cards('job')) {
+      const has = x => !!norm(x) && t.includes(norm(x));
+      const free = jobs.map((j, i) => i).filter(i => !on.has(i));
+      const i = [free.find(i => has(jobs[i].employer) && has(jobs[i].title)), free.find(i => has(jobs[i].employer)), free.find(i => has(jobs[i].title))].find(x => x !== undefined);
+      if (i === undefined) other++; else on.add(i);
+    }
+    return { on, other };
+  }
   // One entry for your school when the form shows none yet.
   async function addSchoolRow(data) {
     const any = () => [...planSections(fields().concat(allMenus())).values()].some(c => c.kind === 'school' && ['school', 'degree'].includes(c.key));
-    if (!(data.profile.school || data.profile.degree) || any()) return;
+    if (!(data.profile.school || data.profile.degree) || any() || cards('school').length) return;
     const b = addButton('school');
     if (!b) return;
     b.click();
@@ -1900,7 +1974,7 @@ else {
     for (let i = 0; i < 20 && !halt.on; i++) {
       const rows = rowsOfJobs();
       const unknown = [...rows.values()].filter(r => (r.employer || r.title) && !data.jobs.some(j => (r.employer && sameName(r.employer, j.employer)) || (r.title && sameName(r.title, j.title)))).length;
-      out.short = Math.max(0, data.jobs.length + unknown - rows.size);
+      out.short = Math.max(0, data.jobs.length - savedJobs(data.jobs).on.size + unknown - rows.size);
       const b = out.short && addJobButton();
       if (!b) break;
       // The browser blocks "javascript:" links pressed from an extension, so those are pressed from the page itself.
@@ -1933,7 +2007,7 @@ else {
     const yearIn = r => (r.list.filter(x => x.c.key === 'start').map(x => held(x.el)).join(' ').match(/\b(19|20)\d{2}\b/) || [''])[0];
     const test = (r, j) => [[r.val('employer'), j.employer, sameName], [r.val('title'), j.title, sameName], [yearIn(r), (j.start || '').slice(0, 4), (a, b) => a === b]]
       .filter(x => x[0] && x[1]).map(([a, b, same]) => same(a, b));
-    const used = new Set(), unsure = [];
+    const used = savedJobs(jobs).on, unsure = []; // jobs already saved on a card are taken
     for (const r of rows) {
       const t = jobs.map(j => test(r, j));
       r.empty = !r.val('employer') && !r.val('title') && !yearIn(r);
@@ -2009,6 +2083,39 @@ else {
 
   const planHead = el => { const h = [...document.querySelectorAll(HEADINGS)].filter(h => isVisible(h) && (h.compareDocumentPosition(el) & 4)); return h[h.length - 1]; };
 
+  // Dayforce reads a resume the moment it is attached and rewrites the whole form with what it finds.
+  // So the resume goes in before anything else, and never once there are answers it would wipe out.
+  const RESUME_BOX = 'input[type=file][id$=files_resume]';
+  async function resumeFirst(res) {
+    const boxes = () => [...document.querySelectorAll(RESUME_BOX)].filter(b => b.closest('.ant-upload-wrapper'));
+    const there = () => boxes().some(b => attachedTo(b).length);
+    if (!boxes().length) return false;
+    if (there()) { res.already++; return true; }
+    const r = (await chrome.storage.local.get('jobarrResume')).jobarrResume;
+    if (!r || !r.dataUrl) { res.missing.push('Resume file'); return true; }
+    const el = boxes().pop(), spot = el.closest('.ant-upload-wrapper'); // the box itself is swapped out once it has a file
+    const put = async () => {
+      noteFor(spot, 'Attaching your resume. This site reads it first, so the rest waits a moment…');
+      const ok = await attachFile(el, 'jobarrResume');
+      if (ok === null) return false; // the note already says why
+      for (let i = 0; i < 25 && !there() && !halt.on; i++) await sleep(200);
+      const working = () => !!document.querySelector('.ant-upload-list-item-uploading');
+      for (let i = 0; i < 225 && working() && !halt.on; i++) await sleep(200);
+      await sleep(1500); // the answers it read arrive a moment after
+      const good = there() && !document.querySelector('.ant-upload-list-item-error');
+      noteFor(spot, good ? 'Your resume is attached. The site may have filled in some answers from it, so check those.' : halt.on ? STOPPED : 'The site did not take the resume. Attach it yourself.');
+      return good;
+    };
+    const typed = !!document.querySelector('button[test-id$="-edit-button" i]') || fields().some(f => /^(text|email|tel|date|textarea)$/.test(f.type) && !isCombo(f) && isVisible(f) && f.value.trim());
+    if (typed) {
+      noteFor(spot, 'Not attached yet. This site rewrites the form with what it reads in a resume, so attaching it now could change answers you already have.', null, [{ text: 'Attach it anyway', use: async () => { await ready(); await track(put()); } }]);
+      res.missing.push('Resume file');
+      return true;
+    }
+    if (await put()) res.filled++; else if (!halt.on) res.missing.push('Resume file');
+    return true;
+  }
+
   // Two fills at once would open each other's dropdowns, so a second press waits for the first.
   let filling = null;
   async function fill(opts) {
@@ -2029,6 +2136,7 @@ else {
     const tryLater = (el, label, rule) => { const b = blankItem(data, plan, el, label, rule); if (b) blanks.push(b); return !!b; };
     document.querySelectorAll('.jobarr-miss').forEach(n => n.classList.remove('jobarr-miss'));
     const soFar = opts.added || 0;
+    const resumeDone = soFar ? !!document.querySelector(RESUME_BOX) : await resumeFirst(res);
     if (!soFar) await addSchoolRow(data);
     const sites = await fillSites(data);
     res.filled += sites.filled;
@@ -2054,7 +2162,7 @@ else {
 
     for (const el of all) {
       if (halt.on) break;
-      if (!el.isConnected || el.disabled || el.readOnly || taught.els.has(el) || (plan.get(el) || {}).skip) continue;
+      if (!el.isConnected || locked(el) || taught.els.has(el) || (plan.get(el) || {}).skip) continue;
       const tag = el.tagName.toLowerCase();
       const type = (el.type || '').toLowerCase();
       if (type === 'checkbox') {
@@ -2080,11 +2188,12 @@ else {
         if (r.added) { res.filled++; mark(pickerBox(el), 'jobarr-hit'); } else { res.unknown.push(label); mark(pickerBox(el), 'jobarr-miss'); }
         continue;
       }
-      if (tag === 'input' && SKIP_TYPES.includes(type)) continue;
+      if (tag === 'input' && SKIP_TYPES.includes(type) && !(type === 'search' && isCombo(el) && antBox(el))) continue;
 
       if (type === 'file') {
         const what = fileContext(el);
         if (el.files.length) { res.already++; continue; }
+        if (resumeDone && el.matches(RESUME_BOX)) continue;
         if (wantsPhoto(el)) {
           const ok = await attachFile(el, 'jobarrPhoto');
           if (ok) res.filled++; else if (ok === false) res.missing.push('Headshot');
@@ -2161,6 +2270,8 @@ else {
 
       if (tag === 'textarea') {
         const inSection = plan.get(el);
+        // You have not left the job you have now.
+        if (inSection && inSection.kind === 'job' && inSection.key === 'reason' && stillThere(jobsOf(data), inSection.index)) continue;
         const letter = /cover\s*letter/i.test(label) ? data.coverText.trim() : '';
         // A letter that is too long for the box is not cut off. It becomes an open question instead.
         const fits = letter && !(el.maxLength > 0 && letter.length > el.maxLength);
@@ -2181,6 +2292,7 @@ else {
         continue;
       }
 
+      if (/^(street )?address( line)? ?[3-9]$/i.test(norm(label))) continue; // a spare line almost nobody needs
       const { want: raw, key, rule, miss } = lookup(data, plan, el, label, hint);
       if (rule || miss || (plan.get(el) && !raw && matchRule(el, label, hint))) {
         const want = formatFor(el, raw);
@@ -2282,6 +2394,7 @@ else {
       seen.push(v);
     }
     open.sort((a, b) => (a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1));
+    if (resumeDone && [...document.querySelectorAll('button[type=submit]')].some(b => isVisible(b) && /^update$/i.test(clean(b.textContent)))) res.tidied.push('When a section looks right, press its Update button to save it.');
 
     const stopped = () => {
       res.stopped = true;
@@ -2357,7 +2470,7 @@ else {
     for (const el of all) {
       if (taken(plan, el)) continue;
       const tag = el.tagName.toLowerCase(), type = (el.type || '').toLowerCase();
-      if (tag === 'input' && (SKIP_TYPES.includes(type) || type === 'file')) continue;
+      if (tag === 'input' && ((SKIP_TYPES.includes(type) && !(type === 'search' && isCombo(el) && antBox(el))) || type === 'file')) continue;
       let label, value;
       if (type === 'radio') {
         if (doneRadio.has(el)) continue;
@@ -2375,7 +2488,7 @@ else {
         if (tag === 'textarea') continue; // long answers are saved with their own "Save answer" button
         if (matchRule(el, label, hint)) continue;
         if (tag === 'select') { const o = el.options[el.selectedIndex]; value = isBlankOption(o) ? '' : o.text; }
-        else value = el.value;
+        else value = isCombo(el) && antBox(el) ? antShown(el) : el.value;
       }
       value = (value || '').trim();
       if (!label || !value || isConsent(label) || findSaved(data, label) === value) continue;
@@ -2423,5 +2536,5 @@ else {
 
   const X = window.__jobarr = { stop, busyNow: () => busy.size > 0, fill, writeAll, remember, writeFocused, _test: { answerChoices, isBlankOption, openChoices, wantsPhoto, tooAlike, choose, labelOf, similarity, matchRule, placeOf, addJobButton },
     _lib: { halted: () => halt.on, track, ready, popup, clean, norm, tokens, similarity, sleep, noTail, isConsent, SECRET, choose, isVisible, fields, menuButtons, planSections, matchRule, yesNoPairs, isOn, labelOf, radioGroup, groupQuestion, optionLabel,
-      attachFile, attachOnce, isPicker, isSkills, pills, usePicker, fillSkills, isBlankOption, setNative, isCombo, fillCombo, formatFor, pickFromMenu, allMenus, PLACEHOLDER, mark, holder, addBar, write, send, wantFor, ownText, dateCaption, dateFromId, dateMates, leave } };
+      attachFile, attachOnce, isPicker, isSkills, pills, usePicker, fillSkills, isBlankOption, setNative, isCombo, fillCombo, locked, comboText: el => antBox(el) ? antShown(el) : el.value.trim(), antBox, formatFor, pickFromMenu, allMenus, PLACEHOLDER, mark, holder, addBar, write, send, wantFor, ownText, dateCaption, dateFromId, dateMates, leave } };
 })();

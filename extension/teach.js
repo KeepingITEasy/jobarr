@@ -107,7 +107,7 @@
         put: async v => { const b = /^yes/i.test(v) ? yes : no; if (!L.isOn(b, b === yes ? no : yes)) b.click(); return true; } });
     }
     for (const el of all) {
-      if (done.has(el) || el.disabled || el.readOnly) continue;
+      if (done.has(el) || L.locked(el)) continue;
       const type = (el.type || '').toLowerCase();
       if (L.isPicker(el)) {
         if (!L.isVisible(el)) continue;
@@ -116,6 +116,7 @@
         add({ el, kind: 'text', label: L.labelOf(el), read: () => L.pills(el).join(', '), put: async (v, key) => !!(await L.usePicker(el, many ? J.parseSkills(v) : [v], many ? 'skill' : key)).added });
         continue;
       }
+      if (type === 'search' && L.isCombo(el) && L.antBox(el)) { if (L.isVisible(el)) add({ el, kind: 'combo', label: L.labelOf(el), read: () => L.comboText(el), put: (v, key) => L.fillCombo(el, v, key) }); continue; }
       if (['hidden', 'password', 'submit', 'button', 'reset', 'image', 'search', 'range', 'color'].includes(type)) continue;
       if (type === 'file') {
         if (shown(el)) add({ el, kind: 'file', label: L.labelOf(el) || 'Upload', options: Object.keys(FILES), read: () => '', put: v => L.attachOnce(el, FILES[v]) });
