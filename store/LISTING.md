@@ -9,17 +9,17 @@
 
 Stop typing the same details into every job application.
 
-Save your details once, then press Fill this page. Jobarr fills in your contact details, work history, education, skills, websites, resume and cover letter on the application sites below.
+Save your details once, then press Fill this page. Jobarr fills in your contact details, work history, education, skills, websites, resume and cover letter on job application forms.
 
 - A small panel appears by itself on application pages
 - Teach it any question it does not know
 - Draft essay answers with your own AI key (optional)
 - Never submits for you, and leaves agreements to you unless you teach it one
-- Your details stay in your browser, with no account and no ads
+- Your details stay in your browser unless you fill a form, use AI or turn on Google Drive backup. No account and no ads
 
-Supported application sites: Ashby, Avature, BambooHR, Breezy HR, Dayforce, Eightfold, Greenhouse, iCIMS, Indeed, JazzHR, Jobvite, Lever, LinkedIn Easy Apply, Oracle Recruiting Cloud, Paycom, Paylocity, Recruitee, Rippling, SAP SuccessFactors, SmartRecruiters, Taleo, UKG Pro (UltiPro), Workable and Workday. More are added all the time, and you can let Jobarr work on every site.
+Jobarr works on many common job application sites, and more are added all the time. The full list is on the Jobarr homepage. You can also let it work on every site.
 
-Always check the form before you submit it. Jobarr is not affiliated with the sites named here.
+Always check the form before you submit it. Jobarr is not affiliated with any job site.
 
 ## Single purpose
 
@@ -42,4 +42,8 @@ Personally identifiable information, authentication information (the user's own 
 
 ## Pictures
 
-In `store/images`. Screenshots are 1280 x 800, in this order: 1-fill, 2-teach, 3-write, 4-details, 5-sites. The small promo tile is 440 x 280. The person, employer and answer shown are made up.
+In `store/images`. Screenshots are 1280 x 800, in this order: 1-fill, 2-teach, 3-write, 4-details, 5-review. The small promo tile is 440 x 280. The person, employer and answer shown are made up.
+
+## Keep in mind
+
+Do not list the supported sites by name here or in a screenshot: the Chrome Web Store rejected that as keyword spam on December 16, 2026. The list lives in the README.
