@@ -12,7 +12,36 @@ Jobarr keeps your job application details in one place, fills in application for
 - **Drafts essay answers** with your own AI key (Gemini, OpenAI or Claude, in the order you choose). This is optional.
 - **Is careful:** refilling does not add things twice. An agreement box is only ticked if you taught Jobarr that exact wording on that site.
 
-It knows Workday, iCIMS, Greenhouse, Lever, Ashby, LinkedIn Easy Apply and other common job sites. Forms vary a lot, so always check the result.
+## Supported application sites
+
+The Jobarr panel shows up by itself on these:
+
+- Ashby
+- Avature
+- BambooHR
+- Breezy HR
+- Dayforce
+- Eightfold
+- Greenhouse
+- iCIMS
+- Indeed
+- JazzHR
+- Jobvite
+- Lever
+- LinkedIn Easy Apply
+- Oracle Recruiting Cloud
+- Paycom
+- Paylocity
+- Recruitee
+- Rippling
+- SAP SuccessFactors
+- SmartRecruiters
+- Taleo
+- UKG Pro (UltiPro)
+- Workable
+- Workday
+
+More are added all the time. You can also let Jobarr work on every site, which covers company career pages that are not listed here. Forms vary a lot, so always check the result.
 
 ## Install it from here
 

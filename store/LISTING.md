@@ -9,7 +9,7 @@
 
 Stop typing the same details into every job application.
 
-Save your details once, then press Fill this page. Jobarr fills in your contact details, work history, education, skills, websites, resume and cover letter on Workday, iCIMS, Greenhouse, Lever, Ashby and many other sites.
+Save your details once, then press Fill this page. Jobarr fills in your contact details, work history, education, skills, websites, resume and cover letter on the application sites below.
 
 - A small panel appears by itself on application pages
 - Teach it any question it does not know
@@ -17,7 +17,9 @@ Save your details once, then press Fill this page. Jobarr fills in your contact 
 - Never submits for you, and leaves agreements to you unless you teach it one
 - Your details stay in your browser, with no account and no ads
 
-Always check the form before you submit it.
+Supported application sites: Ashby, Avature, BambooHR, Breezy HR, Dayforce, Eightfold, Greenhouse, iCIMS, Indeed, JazzHR, Jobvite, Lever, LinkedIn Easy Apply, Oracle Recruiting Cloud, Paycom, Paylocity, Recruitee, Rippling, SAP SuccessFactors, SmartRecruiters, Taleo, UKG Pro (UltiPro), Workable and Workday. More are added all the time, and you can let Jobarr work on every site.
+
+Always check the form before you submit it. Jobarr is not affiliated with the sites named here.
 
 ## Single purpose
 
@@ -37,3 +39,7 @@ Filling in job application forms with details the user has saved.
 ## Data use to declare
 
 Personally identifiable information, authentication information (the user's own AI keys), personal communications: no, website content: yes (the question and job text, for AI answers). Not sold, not used for unrelated purposes, not used for credit decisions. No remote code.
+
+## Pictures
+
+In `store/images`. Screenshots are 1280 x 800, in this order: 1-fill, 2-teach, 3-write, 4-details, 5-sites. The small promo tile is 440 x 280. The person, employer and answer shown are made up.
