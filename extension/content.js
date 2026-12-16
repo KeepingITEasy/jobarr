@@ -892,7 +892,7 @@
     if (btn.getAttribute('aria-expanded') !== 'true') press(btn);
     await sleep(350);
     let items = menuItems(btn, added);
-    for (let i = 0; i < 10 && !items.some(x => x.text && !PLACEHOLDER.test(x.text)); i++) { await sleep(300); items = menuItems(btn, added); }
+    for (let i = 0; i < 10 && !halt.on && !items.some(x => x.text && !PLACEHOLDER.test(x.text)); i++) { await sleep(300); items = menuItems(btn, added); }
     return items;
   }
   async function closeMenu(btn, added) {
@@ -1192,6 +1192,7 @@
       add(yes, label, ['Yes', 'No'], { pick: async i => { (i[0] ? no : yes).click(); return true; }, current: () => on(yes) ? 'Yes' : on(no) ? 'No' : '', watch: [yes, no], event: 'click', box: yes.parentElement.parentElement });
     }
     for (const c of out) {
+      if (halt.on) return [];
       if (c.options || (c.yours && (!c.observe || SECRET.test(c.label)))) continue;
       c.options = (await peek(c.el)).filter(t => !PLACEHOLDER.test(t));
       if (c.observe && c.options.length < 2 && !c.yours) c.yours = true; // could not be read: say so instead of skipping it
@@ -2282,13 +2283,14 @@ else {
     }
     open.sort((a, b) => (a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1));
 
-    if (halt.on) {
+    const stopped = () => {
       res.stopped = true;
       res.questions = res.choices = 0;
       res.unknown = []; res.missing = [];
       if (res.frame === 'top' || res.filled) say(['Jobarr stopped.', 'It filled ' + res.filled + (res.filled === 1 ? ' field' : ' fields') + ' and left the rest alone. Press "Fill this page" to carry on.']);
       return res;
-    }
+    };
+    if (halt.on) return stopped();
 
     const toWrite = opts.autoDraft ? open : open.filter(i => taught.ai.includes(i));
     if (toWrite.length) {
@@ -2298,7 +2300,9 @@ else {
       line = job.catch(() => {});
       track(line);
     }
-    const choices = (await openChoices(data)).concat(blanks.slice(0, 40)).sort((a, b) => (a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1));
+    const asked = await openChoices(data); // opens each unknown dropdown to read its choices, which takes a while
+    if (halt.on) return stopped();
+    const choices = asked.concat(blanks.slice(0, 40)).sort((a, b) => (a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1));
     res.choices = choices.length;
     const handled = new Set(choices.map(c => c.label));
     res.unknown = res.unknown.filter(l => !handled.has(l));
