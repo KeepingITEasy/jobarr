@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Jobarr",
-  "version": "1.15.0",
+  "version": "1.16.2",
   "description": "Stores your job application details, fills application forms for you, and drafts answers in your own voice.",
   "icons": {
     "16": "icons/icon16.png",

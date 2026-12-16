@@ -88,7 +88,53 @@
   }
   const partName = x => { const s = (x.getAttribute('aria-label') || '') + ' ' + x.id; return /year|\byyyy\b/i.test(s) ? 'year' : /month|\bmm\b/i.test(s) ? 'month' : /day|\bdd\b/i.test(s) ? 'day' : ''; };
 
+  // ---------- "Add" buttons of sections Jobarr does not add to on its own, such as Languages ----------
+
+  const HEADS = 'h1, h2, h3, h4, h5, h6, [role=heading]';
+  const noNumber = t => clean(t).replace(/[\s*:]*\d*[\s*:]*$/, '');
+  function adders() {
+    const heads = [...document.querySelectorAll(HEADS)].filter(L.isVisible), out = [];
+    for (const b of document.querySelectorAll('button, [role=button], input[type=button], a[href^="#"]')) {
+      const text = clean(b.textContent || b.value) || clean(b.getAttribute('aria-label'));
+      if (!/^\W*add\b/i.test(text) || text.length > 60 || b.closest('.jobarr-bar') || !L.isVisible(b) || b.disabled || b.getAttribute('aria-disabled') === 'true' || (b.type === 'submit' && b.form)) continue;
+      const group = b.closest('[role=group][aria-labelledby]'), named = group && document.getElementById(group.getAttribute('aria-labelledby'));
+      const before = heads.filter(h => h.compareDocumentPosition(b) & 4 && !h.contains(b));
+      const name = noNumber((named || before[before.length - 1] || { textContent: '' }).textContent);
+      const own = clean(text.replace(/^\W*add\b/i, '').replace(/\b(another|more|new|an?|one|other|entry|item)\b/gi, ''));
+      const section = name && name.length <= 60 ? name : own;
+      // Jobs, schools and websites are added without teaching. Files, alerts and the like are not entries.
+      if (!section || /experience|employ|work|\bjobs?\b|position|educat|school|degree|web ?site|\burl\b|file|resume|\bcv\b|upload|attach|document|alert|favou?rite|saved|cart|phone|address|email|photo|skill/i.test(section + ' ' + own)) continue;
+      const first = before.find(h => norm(noNumber(h.textContent)) === norm(section)) || named || null;
+      const has = el => group ? group.contains(el) : !!first && !!(first.compareDocumentPosition(el) & 4) && !!(b.compareDocumentPosition(el) & 2);
+      if (!out.some(o => o.section === section)) out.push({ b, section, has });
+    }
+    return out;
+  }
+  // How many entries the section shows: the question asked most often in it.
+  function entriesIn(a) {
+    const n = new Map();
+    L.fields().filter(e => e.type !== 'radio').concat(L.allMenus()).filter(e => a.has(e) && e !== a.b).forEach(e => { const k = norm(L.labelOf(e)); n.set(k, (n.get(k) || 0) + 1); });
+    return Math.max(0, ...n.values());
+  }
+  async function pressAdd(section, want) {
+    const find = () => adders().find(x => x.section === section);
+    for (let i = 0; i < want && !L.halted(); i++) {
+      const a = find(), was = a ? entriesIn(a) : 0;
+      if (!a) return false;
+      if (was >= want) return true;
+      a.b.click();
+      let now = was;
+      for (let w = 0; w < 25 && now <= was && !L.halted(); w++) { await sleep(200); const x = find(); now = x ? entriesIn(x) : was; }
+      if (now <= was) return false;
+      await sleep(400); // the entry's dropdowns arrive a moment after its first box
+    }
+    const a = find();
+    return !!a && entriesIn(a) >= want;
+  }
+  const COUNTS = ['1 entry', '2 entries', '3 entries', '4 entries', '5 entries'];
+
   function targets() {
+    const places = adders();
     // Answered dropdowns count too, so an answer already there can be taught or corrected.
     const all = L.fields(), menus = L.allMenus(), plan = L.planSections(all.concat(menus));
     const out = [], done = new Set();
@@ -97,6 +143,7 @@
       t.els = t.els || [t.el];
       t.label = clean(t.label || '').slice(0, 300);
       t.ctx = c ? c.kind + ':' + (c.index || 0) : '';
+      t.sect = t.kind === 'press' ? '' : (places.find(a => a.has(t.el)) || { section: '' }).section;
       t.key = (L.matchRule(t.el, t.label, '') || {}).key || '';
       t.sel = cssPath(t.el);
       out.push(t);
@@ -113,7 +160,7 @@
         if (!L.isVisible(el)) continue;
         // A search box where each answer has to be searched for and chosen. Typed words alone are not kept.
         const many = L.isSkills(el);
-        add({ el, kind: 'text', label: L.labelOf(el), read: () => L.pills(el).join(', '), put: async (v, key) => !!(await L.usePicker(el, many ? J.parseSkills(v) : [v], many ? 'skill' : key)).added });
+        add({ el, kind: many ? 'text' : 'menu', label: L.labelOf(el), read: () => L.pills(el).join(', '), put: async (v, key) => !!(await L.usePicker(el, many ? J.parseSkills(v) : [v], many ? 'skill' : key)).added });
         continue;
       }
       if (type === 'search' && L.isCombo(el) && L.antBox(el)) { if (L.isVisible(el)) add({ el, kind: 'combo', label: L.labelOf(el), read: () => L.comboText(el), put: (v, key) => L.fillCombo(el, v, key) }); continue; }
@@ -165,9 +212,10 @@
         const opts = [...el.options].filter(o => !o.disabled && !L.isBlankOption(o)), names = opts.map(o => clean(o.text));
         add({ el, kind: 'choice', label: L.labelOf(el), options: names, read: () => { const o = el.options[el.selectedIndex]; return L.isBlankOption(o) ? '' : clean(o.text); },
           put: async (v, key) => { const i = pickOne(names, v, key); if (i < 0) return false; L.setNative(el, opts[i].value); return true; } });
-      } else if (L.isCombo(el)) add({ el, kind: 'combo', label: L.labelOf(el), read: () => el.value.trim(), put: (v, key) => L.fillCombo(el, v, key) });
+      } else if (L.isCombo(el)) add({ el, kind: 'combo', label: L.labelOf(el), read: () => L.comboText(el), put: (v, key) => L.fillCombo(el, v, key) });
       else add({ el, kind: 'text', label: L.labelOf(el), read: () => el.value.trim(), put: async v => { const x = L.formatFor(el, v); if (!x) return false; L.setNative(el, x); return !!el.value.trim(); } });
     }
+    for (const a of places) add({ el: a.b, kind: 'press', label: a.section + ': the Add button', options: COUNTS, read: () => '', put: v => pressAdd(a.section, parseInt(v) || 0) });
     for (const b of menus) add({ el: b, kind: 'menu', label: L.labelOf(b), read: () => { const v = L.ownText(b); return L.PLACEHOLDER.test(v) ? '' : v; }, put: (v, key) => L.pickFromMenu(b, v, key) });
     for (const el of document.querySelectorAll('[contenteditable=""], [contenteditable=true], [contenteditable=plaintext-only]')) {
       if (!L.isVisible(el) || el.closest('.jobarr-bar') || el.parentElement.closest('[contenteditable=true]')) continue;
@@ -188,7 +236,7 @@
     }
     out.sort((a, b) => a.el === b.el ? 0 : (a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1));
     const count = new Map();
-    out.forEach(t => { const k = t.ctx + '|' + norm(t.label); t.nth = count.get(k) || 0; count.set(k, t.nth + 1); });
+    out.forEach(t => { const k = t.ctx + '|' + t.sect + '|' + norm(t.label); t.nth = count.get(k) || 0; count.set(k, t.nth + 1); });
     return out;
   }
 
@@ -226,11 +274,11 @@
 
   function same(r, t) {
     if (t.agree || (r.use && r.use.agree)) return !!t.agree && r.site === SITE && r.use.agree === t.agree;
-    if ((r.kind === 'file') !== (t.kind === 'file') || (r.kind === 'custom') !== (t.kind === 'custom')) return false;
+    if ((r.kind === 'file') !== (t.kind === 'file') || (r.kind === 'custom') !== (t.kind === 'custom') || (r.kind === 'press') !== (t.kind === 'press')) return false;
     if ((r.ctx || '') !== t.ctx || (r.nth || 0) !== t.nth) return false;
-    const here = r.host === HOST;
-    if (t.kind === 'custom') return here && r.sel === t.sel;
-    if (!t.label || !r.label) return here && !t.label && r.path === location.pathname && r.sel === t.sel;
+    const here = r.host === HOST || (!!t.sect && norm(r.sect || '') === norm(t.sect)); // "Language" under Languages is the same question everywhere
+    if (t.kind === 'custom') return r.host === HOST && r.sel === t.sel;
+    if (!t.label || !r.label) return r.host === HOST && !t.label && r.path === location.pathname && r.sel === t.sel;
     // One-word labels such as "Other" mean something different on every site.
     // "Date" beside a signature means the day you sign, wherever it is.
     const signing = r.use && r.use.day && !r.use.day.on && t.kind === 'date' && !t.ctx;
@@ -254,8 +302,14 @@
   // Called first when a page is filled. Never replaces something already there.
   X.applyTaught = async data => {
     const res = { filled: 0, els: new Set(), ai: [], agreed: 0, changed: [] };
+    // Entries first, so their boxes can be filled below.
+    for (const t of targets().filter(x => x.kind === 'press')) {
+      const r = !L.halted() && ruleFor(data, t);
+      if (r) await Promise.resolve(t.put(r.use.text)).catch(() => false);
+    }
     for (const t of withCustom(data, targets())) {
       if (L.halted()) break;
+      if (t.kind === 'press') continue;
       const r = ruleFor(data, t);
       if (t.agree && !r && !t.read()) {
         // Never taught, or it says something else now. Point it out, so it does not look missed.
@@ -351,12 +405,12 @@
     }
     // Typing in the panel must not reach the page's own shortcuts.
     ['keydown', 'keyup', 'keypress', 'input', 'change', 'pointerdown', 'mousedown', 'click', 'focusin'].forEach(t => panel.addEventListener(t, e => e.stopPropagation()));
-    me.onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(); } };
+    me.onKey = e => { if (e.key === 'Escape' && e.isTrusted) { e.preventDefault(); e.stopPropagation(); finish(); } };
     window.addEventListener('keydown', me.onKey, true);
 
     const refresh = () => {
       me.list = withCustom(me.data, targets());
-      me.list.forEach(t => { t.box = t.kind === 'custom' ? t.el : boxOf(t, me.list); });
+      me.list.forEach(t => { t.box = t.kind === 'custom' || t.kind === 'press' ? t.el : boxOf(t, me.list); });
     };
     refresh();
 
@@ -422,6 +476,9 @@
       render(note);
     }
 
+    // Dropdowns are opened one after another to read their choices.
+    let reading = Promise.resolve();
+    const lists = new WeakMap();
     // What to fill, chosen for one question. Returns { node, get() } where get() is null when left empty.
     function editor(t) {
       const rule = ruleFor(me.data, t), now = t.read(), row = make('div', { className: 'row' });
@@ -431,8 +488,9 @@
       if (why) { row.append(make('p', { textContent: why })); return { node: row, get: () => null }; }
       const name = (n, what) => { n.setAttribute('aria-label', what + (t.label ? ': ' + t.label : '')); return n; };
       let get;
-      const hint = !rule && t.label ? L.wantFor(me.data, t.el, t.label) : '';
+      const hint = t.kind === 'press' ? COUNTS[0] : !rule && t.label ? L.wantFor(me.data, t.el, t.label) : '';
       const known = rule && !rule.use.ai ? valueOf(me.data, rule) : '';
+      if (t.kind === 'press') row.append(make('p', { textContent: 'How many entries should this section have? Jobarr presses Add until it does. Then select the new boxes to teach what goes in them.' }));
       if (t.agree) {
         const c = make('input', { type: 'checkbox', checked: !!rule });
         row.append(make('p', { textContent: 'This can count as your signature, so read it first. Jobarr will tick it only on this site, and only while every word stays the same. If anything changes, it is left for you.' }),
@@ -472,6 +530,34 @@
         }
       } else {
         const s = name(make('select'), 'What to fill'), box = name(make('textarea'), 'Text to type');
+        // A dropdown is taught by picking from its own list, not by typing.
+        const picks = t.kind === 'menu' || t.kind === 'combo';
+        const find = name(make('input', { type: 'text', placeholder: 'Find in the list' }), 'Find a choice'), list = name(make('select', { size: 7 }), 'Choices'), tell = make('p', { className: 'says', textContent: 'Reading the choices…' });
+        let names = [], chosen = '';
+        if (picks) {
+          s.append(make('option', { value: 'pick', textContent: 'Pick from its list' }));
+          const show = () => {
+            const q = norm(find.value), fit = names.filter(n => !q || norm(n).includes(q)), top = fit.slice(0, 300);
+            list.textContent = '';
+            top.forEach(n => list.append(make('option', { value: n, textContent: n })));
+            list.value = top.includes(chosen) ? chosen : '';
+            tell.textContent = !fit.length ? 'Nothing in the list matches.' : chosen ? 'Chosen: ' + chosen : names.length + ' choices. Pick one.';
+          };
+          find.addEventListener('input', show);
+          list.addEventListener('change', () => { chosen = list.value; show(); });
+          reading = reading.then(async () => {
+            if (!me.live || !row.isConnected) return;
+            if (!lists.has(t.el)) lists.set(t.el, await L.choicesOf(t.el).catch(() => []));
+            names = lists.get(t.el);
+            if (!names.length) { lists.delete(t.el); s.querySelector('[value=pick]').remove(); if (!s.value || s.value === 'pick') s.value = 'text'; sync(); return; }
+            const want = now || (rule && rule.use.text) || hint || known, i = want && !chosen ? pickOne(names, want, t.key) : -1;
+            if (i >= 0) chosen = names[i];
+            show();
+            sync();
+            if (chosen && list.selectedOptions[0]) list.selectedOptions[0].scrollIntoView({ block: 'nearest' });
+            if (me.live && row.parentElement && s.value === 'pick') (names.length > 7 ? find : list).focus();
+          }).catch(() => {});
+        }
         s.append(make('option', { value: 'text', textContent: 'Type this text' }));
         if (t.kind === 'text') s.append(make('option', { value: 'ai', textContent: 'Let the AI write it for each job' }));
         const details = make('optgroup', { label: 'From my details' });
@@ -482,14 +568,15 @@
         if (details.children.length) s.append(details);
         const fromRule = rule && (rule.use.ai ? 'ai' : rule.use.key ? 'key:' + rule.use.key : 'text');
         const fits = t.key && hint && J.valueFor(me.data, t.key) === hint && (!now || norm(now) === norm(hint)) ? 'key:' + t.key : 'text';
-        s.value = fromRule || fits;
+        s.value = picks ? (fromRule && fromRule.startsWith('key:') ? fromRule : 'pick') : fromRule || fits;
         if (!s.value) s.value = 'text';
         box.value = now || (rule && rule.use.text) || hint;
-        const sync = () => { box.hidden = s.value !== 'text'; box.style.display = box.hidden ? 'none' : ''; };
+        const sync = () => { box.hidden = s.value !== 'text'; box.style.display = box.hidden ? 'none' : ''; [tell, find, list].forEach(n => { n.style.display = s.value === 'pick' && (n === tell || names.length) && (n !== find || names.length > 11) ? '' : 'none'; }); };
         s.addEventListener('change', sync);
         sync();
         row.append(s, box);
-        get = () => s.value === 'ai' ? { ai: true } : s.value.startsWith('key:') ? { key: s.value.slice(4) } : box.value.trim() ? { text: box.value.trim() } : null;
+        if (picks) row.append(find, list, tell);
+        get = () => s.value === 'pick' ? (chosen ? { text: chosen } : null) : s.value === 'ai' ? { ai: true } : s.value.startsWith('key:') ? { key: s.value.slice(4) } : box.value.trim() ? { text: box.value.trim() } : null;
       }
       if (rule) {
         row.append(make('button', { type: 'button', className: 'link', textContent: 'Forget this one', onclick: async () => {
@@ -504,12 +591,13 @@
     }
 
     async function saveAll(rows) {
+      await reading;
       const d = await J.load(), todo = [];
       rows.forEach(({ t, ed }) => {
         const use = ed.get();
         if (!use) return;
         d.taught = d.taught.filter(r => !same(r, t) && !(t.agree && r.use.agree && r.site === SITE && norm(r.label) === norm(t.label)));
-        d.taught.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), host: HOST, path: location.pathname, label: t.label, kind: t.kind, ctx: t.ctx, nth: t.nth, sel: t.sel, options: t.kind === 'custom' ? t.options : undefined, site: t.agree ? SITE : undefined, use });
+        d.taught.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), host: HOST, path: location.pathname, label: t.label, kind: t.kind, ctx: t.ctx, nth: t.nth, sect: t.sect || undefined, sel: t.sel, options: t.kind === 'custom' ? t.options : undefined, site: t.agree ? SITE : undefined, use });
         todo.push({ t, use });
       });
       if (!todo.length) { render('Nothing chosen yet. Pick or type an answer first.', true); return; }
@@ -530,6 +618,7 @@
       if (!me.live) return;
       refresh();
       me.chosen = [];
+      if (todo.every(x => x.t.kind === 'press')) { render(ok ? 'Saved, and the entry is open. Now select its boxes to teach what goes in them.' : 'Saved, but the button did not open a new entry.'); return; }
       render('Saved ' + todo.length + (todo.length === 1 ? ' answer' : ' answers') + (ok ? ' and filled ' + ok : '') + '.' + (ai ? ' The AI is writing ' + ai + '.' : '') + (failed.length ? ' Could not fill: ' + failed.join(', ') + '.' : '') + ' Select the next area, or press Done.');
     }
 
@@ -554,6 +643,17 @@
     // Inside an embedded form the page around it has its own panel, so a frame with no fields stays out of the way.
     if (window !== window.top && !me.list.length) stop();
     return { ok: true, fields: me.list.length };
+  };
+
+  // Remembers what you picked for one box, as if you had taught it.
+  X.learnPick = async (el, text) => {
+    const t = targets().find(x => x.el === el);
+    if (!t || !t.label || off(t)) return false;
+    const d = await J.load();
+    d.taught = d.taught.filter(r => !same(r, t));
+    d.taught.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), host: HOST, path: location.pathname, label: t.label, kind: t.kind, ctx: t.ctx, nth: t.nth, sect: t.sect || undefined, sel: t.sel, use: { text } });
+    await J.save(d);
+    return true;
   };
 
   X._teach = { targets, same, ruleFor, customFrom };
