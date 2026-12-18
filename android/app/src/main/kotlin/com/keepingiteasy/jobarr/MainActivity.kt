@@ -32,7 +32,7 @@ import java.io.File
 /** A small browser with the Jobarr extension built in. Sites stay signed in between visits. */
 class MainActivity : Activity() {
     /** One open page. A link that opens a new window goes on top, and Back returns to the one below. */
-    private class Page(val session: GeckoSession) { var url = ""; var back = false; var forward = false; var state: GeckoSession.SessionState? = null; var details = false; var loads = 0 }
+    private class Page(val session: GeckoSession) { var url = ""; var back = false; var forward = false; var state: GeckoSession.SessionState? = null; var details = false; var loads = 0; var auth: ((String?) -> Unit)? = null; var authTo = "" }
 
     companion object {
         private var runtime: GeckoRuntime? = null
@@ -73,12 +73,48 @@ class MainActivity : Activity() {
             override fun onCrash(session: GeckoSession) { port = null; connect() }
             override fun onKill(session: GeckoSession) { port = null; connect() }
         }
-        val hear = object : WebExtension.MessageDelegate { override fun onConnect(p: WebExtension.Port) { port = p; p.setDelegate(fromExtension) } }
+        val hear = object : WebExtension.MessageDelegate {
+            override fun onConnect(p: WebExtension.Port) { port = p; p.setDelegate(fromExtension) }
+            // Google sign-in for the Drive backup. The extension asks, the app shows Google's own page and hands back where it ended.
+            override fun onMessage(nativeApp: String, message: Any, sender: WebExtension.MessageSender): GeckoResult<Any>? {
+                val m = message as? JSONObject ?: return null
+                val url = m.optString("auth")
+                if (url.isEmpty()) return null
+                val out = GeckoResult<Any>()
+                runOnUiThread { signIn(url, m.optString("redirect"), m.optBoolean("interactive"), out) }
+                return out
+            }
+        }
         extension!!.setMessageDelegate(hear, "jobarr")
         s.webExtensionController.setMessageDelegate(extension!!, hear, "jobarr")
         if (!s.isOpen) s.open(runtime!!)
         s.setPriorityHint(GeckoSession.PRIORITY_HIGH)
         s.loadUri(extension!!.metaData.baseUrl + "bridge.html")
+    }
+
+    private fun signIn(url: String, redirect: String, interactive: Boolean, out: GeckoResult<Any>) {
+        var done = false
+        fun end(back: String?) { if (done) return; done = true; out.complete(if (back != null) JSONObject().put("url", back) else JSONObject().put("error", if (interactive) "The sign-in page was closed." else "Google needs you to sign in again.")) }
+        if (!url.startsWith("https://accounts.google.com/") || !redirect.startsWith("http://localhost/") || pages.isEmpty()) { end(null); return }
+        if (interactive) {
+            val p = add(newSession(), true)
+            p.authTo = redirect; p.auth = ::end
+            p.session.loadUri(url)
+            show()
+            return
+        }
+        // Renewing a sign-in needs no screen. Google answers at once, or it needs you.
+        val s = newSession()
+        fun close(back: String?) { end(back); runCatching { s.close() } }
+        s.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onLoadRequest(session: GeckoSession, r: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
+                if (r.uri.startsWith(redirect)) { view.post { close(r.uri) }; return GeckoResult.deny() }
+                return GeckoResult.allow()
+            }
+        }
+        s.open(runtime!!)
+        s.loadUri(url)
+        view.postDelayed({ close(null) }, 25000)
     }
 
     private var begun = false
@@ -138,7 +174,7 @@ class MainActivity : Activity() {
     }
 
     private fun menu(anchor: View) = PopupMenu(this, anchor).run {
-        listOf("Write all answers", "Remember what I typed", "Forward", "Reload", "Share this page", "Sign out of all sites").forEachIndexed { i, t -> menu.add(0, i, i, t) }
+        listOf("Write all answers", "Remember what I typed", "Forward", "Reload", "Share this page", "Sign out of all sites", "Open job links in Jobarr").forEachIndexed { i, t -> menu.add(0, i, i, t) }
         setOnMenuItemClickListener {
             when (it.itemId) {
                 0 -> send("writeAll")
@@ -153,6 +189,10 @@ class MainActivity : Activity() {
                         val what = StorageController.ClearFlags.COOKIES or StorageController.ClearFlags.AUTH_SESSIONS
                         runtime!!.storageController.clearData(what).accept { page.session.reload(); say("Signed out.") }
                     }.setNegativeButton("Cancel", null).show()
+                6 -> AlertDialog.Builder(this@MainActivity).setTitle("Open job links in Jobarr")
+                    .setMessage("From any app: tap Share, then \"Open in Jobarr\".\n\nTo have other apps say \"Open in Jobarr\" where they now name your browser, choose Jobarr as the Browser app in Android's settings. Every link you tap will then open in Jobarr.")
+                    .setPositiveButton("Open settings") { _, _ -> runCatching { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }.onFailure { say("Open Settings, Apps, Default apps, Browser app.") } }
+                    .setNegativeButton("Close", null).show()
             }
             true
         }
@@ -192,6 +232,7 @@ class MainActivity : Activity() {
     private fun showAddress() { if (!address.hasFocus()) address.setText(if (page.url.startsWith("http")) page.url else if (page.details) "My details" else "") }
 
     private fun drop(p: Page) {
+        p.auth?.let { p.auth = null; it(null) }
         if (pages.size == 1) return
         val top = p === page
         pages.remove(p)
@@ -301,6 +342,7 @@ class MainActivity : Activity() {
                 return GeckoResult.fromValue(child)
             }
             override fun onLoadRequest(session: GeckoSession, r: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
+                if (p.authTo.isNotEmpty() && r.uri.startsWith(p.authTo)) { val cb = p.auth; p.auth = null; cb?.invoke(r.uri); view.post { drop(p) }; return GeckoResult.deny() }
                 val scheme = Uri.parse(r.uri).scheme?.lowercase()
                 if (scheme == "mailto" || scheme == "tel") { runCatching { startActivity(Intent(if (scheme == "tel") Intent.ACTION_DIAL else Intent.ACTION_SENDTO, Uri.parse(r.uri))) }; return GeckoResult.deny() }
                 // Other apps are never opened from a page.

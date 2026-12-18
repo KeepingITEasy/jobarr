@@ -151,7 +151,7 @@
 
   <section class="card" id="backup">
     <h2>Google Drive backup</h2>
-    <p class="muted">Checks every hour, and when something has changed saves a new copy to "App Backups/Jobarr" in your own Google Drive. The newest 11 copies are kept. Each copy includes your details, references, saved answers, resume, cover letter and headshot. Your AI keys are never included. Jobarr can only see files it made itself and the folder you point it to.</p>
+    <p class="muted">Checks every hour, and when something has changed saves a new copy to "App Backups/Jobarr" in your own Google Drive. The newest 11 copies are kept. Each copy includes your details, references, saved answers, resume, cover letter (file and text), headshot and your AI keys, so a new device needs nothing typed in again. The keys are stored in that file as they are, so anyone who can open your Google Drive can read them. When you connect a browser or phone that has nothing saved yet, the newest copy is put back by itself. Jobarr can only see files it made itself and the folder you point it to.</p>
     <div id="driveStatus"></div>
     <div id="driveConflict" class="field" hidden>
       <div id="driveConflictText"></div>
@@ -194,6 +194,10 @@
     <h2>More</h2>
     <div class="field">
       <label class="check"><input type="checkbox" id="showPanel"> <span>Show the floating Jobarr panel by itself on application pages. It goes away when you leave them.</span></label>
+      <label class="check"><input type="checkbox" id="autoFill"> <span>Fill by itself when the panel shows on an application page. It fills each step once, and never changes a box that already has an answer. It only submits if you turn on Press Submit below. The Fill button is always there for pages it does not recognise.</span></label>
+      <label class="check"><input type="checkbox" id="tickAll"> <span>Tick agreement boxes for me, wherever they are on the page, including the final one. This covers boxes that are required or that ask you to agree, accept, confirm or certify. Newsletter and job-alert boxes are left alone. You are still the one agreeing, so read them.</span></label>
+      <label class="check"><input type="checkbox" id="autoSubmit"> <span>Press Submit for me. Only when nothing on the page is left open: no missing detail, no unanswered question, no empty required box. Jobarr counts down 8 seconds first, and Stop or Esc cancels. A submitted application cannot be taken back.</span></label>
+      <label class="check"><input type="checkbox" id="autoNext"> <span>Press Next or Continue for me, to move to the following step. Same rules: only when nothing on the page is left open, after an 8 second countdown, and Stop or Esc cancels. For a button with another name, use Teach and select the button.</span></label>
     </div>
     <div class="field">
       <label class="check"><input type="checkbox" id="frames"> <span>Work on every site. Without this, the panel only shows on the common job sites (Workday, iCIMS, Greenhouse, Lever and others), and some forms embedded in company career pages cannot be filled. The browser will ask to let Jobarr read all sites. Jobarr then checks each page for an application form, on your computer only. It fills nothing until you click.</span></label>
@@ -202,9 +206,9 @@
       <button id="export">Back up to a file</button>
       <button id="import">Restore from a file</button>
       <input type="file" id="importFile" accept=".json" hidden>
-      <span class="muted small">The backup leaves out your AI keys, resume, cover letter and headshot files.</span>
+      <span class="muted small">The file leaves out your resume, cover letter and headshot files, and your AI keys.</span>
     </div>
-    <p class="muted small" style="margin-top:12px">Shortcut: Alt+Shift+F fills the page you are on. Jobarr never presses Submit and only ticks an agreement box if you taught it that one and the wording is still exactly the same.</p>
+    <p class="muted small" style="margin-top:12px">Shortcut: Alt+Shift+F fills the page you are on. Unless you turn on the two options above, Jobarr never presses Submit, and only ticks an agreement box if you taught it that one and the wording is still exactly the same.</p>
   </section>
 </div>
 <script src="lib/store.js"></script>

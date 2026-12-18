@@ -215,6 +215,13 @@
       } else if (L.isCombo(el)) add({ el, kind: 'combo', label: L.labelOf(el), read: () => L.comboText(el), put: (v, key) => L.fillCombo(el, v, key) });
       else add({ el, kind: 'text', label: L.labelOf(el), read: () => el.value.trim(), put: async v => { const x = L.formatFor(el, v); if (!x) return false; L.setNative(el, x); return !!el.value.trim(); } });
     }
+    // Buttons you can teach Jobarr to press once the page is filled: Submit, Next, Continue and the like.
+    const adds = new Set(places.map(a => a.b));
+    for (const b of document.querySelectorAll('button, input[type=submit], input[type=button], [role=button], a[class*=button], a[class*=btn]')) {
+      const text = clean(b.value || b.textContent || b.getAttribute('aria-label'));
+      if (!text || text.length > 40 || adds.has(b) || b.closest('.jobarr-bar, jobarr-panel') || !L.isVisible(b) || /^\W*(add|remove|delete|upload|attach|browse|choose|cancel|back|previous|close|sign (in|out)|log ?(in|out))\b/i.test(text) || b.getAttribute('aria-haspopup')) continue;
+      add({ el: b, kind: 'go', label: 'Button: ' + text, read: () => '', put: async () => true });
+    }
     for (const a of places) add({ el: a.b, kind: 'press', label: a.section + ': the Add button', options: COUNTS, read: () => '', put: v => pressAdd(a.section, parseInt(v) || 0) });
     for (const b of menus) add({ el: b, kind: 'menu', label: L.labelOf(b), read: () => { const v = L.ownText(b); return L.PLACEHOLDER.test(v) ? '' : v; }, put: (v, key) => L.pickFromMenu(b, v, key) });
     for (const el of document.querySelectorAll('[contenteditable=""], [contenteditable=true], [contenteditable=plaintext-only]')) {
@@ -274,6 +281,7 @@
 
   function same(r, t) {
     if (t.agree || (r.use && r.use.agree)) return !!t.agree && r.site === SITE && r.use.agree === t.agree;
+    if (t.kind === 'go' || r.kind === 'go') return t.kind === r.kind && r.host === HOST && norm(r.label) === norm(t.label);
     if ((r.kind === 'file') !== (t.kind === 'file') || (r.kind === 'custom') !== (t.kind === 'custom') || (r.kind === 'press') !== (t.kind === 'press')) return false;
     if ((r.ctx || '') !== t.ctx || (r.nth || 0) !== t.nth) return false;
     const here = r.host === HOST || (!!t.sect && norm(r.sect || '') === norm(t.sect)); // "Language" under Languages is the same question everywhere
@@ -300,6 +308,9 @@
   }
 
   // Called first when a page is filled. Never replaces something already there.
+  // A button you taught Jobarr to press on this site, if it is on the page now.
+  X.taughtGo = data => { const t = targets().filter(x => x.kind === 'go' && !x.el.disabled && x.el.getAttribute('aria-disabled') !== 'true').reverse().find(x => ruleFor(data, x)); return t ? t.el : null; };
+
   X.applyTaught = async data => {
     const res = { filled: 0, els: new Set(), ai: [], agreed: 0, changed: [] };
     // Entries first, so their boxes can be filled below.
@@ -309,7 +320,7 @@
     }
     for (const t of withCustom(data, targets())) {
       if (L.halted()) break;
-      if (t.kind === 'press') continue;
+      if (t.kind === 'press' || t.kind === 'go') continue;
       const r = ruleFor(data, t);
       if (t.agree && !r && !t.read()) {
         // Never taught, or it says something else now. Point it out, so it does not look missed.
@@ -410,7 +421,7 @@
 
     const refresh = () => {
       me.list = withCustom(me.data, targets());
-      me.list.forEach(t => { t.box = t.kind === 'custom' || t.kind === 'press' ? t.el : boxOf(t, me.list); });
+      me.list.forEach(t => { t.box = t.kind === 'custom' || t.kind === 'press' || t.kind === 'go' ? t.el : boxOf(t, me.list); });
     };
     refresh();
 
@@ -491,7 +502,12 @@
       const hint = t.kind === 'press' ? COUNTS[0] : !rule && t.label ? L.wantFor(me.data, t.el, t.label) : '';
       const known = rule && !rule.use.ai ? valueOf(me.data, rule) : '';
       if (t.kind === 'press') row.append(make('p', { textContent: 'How many entries should this section have? Jobarr presses Add until it does. Then select the new boxes to teach what goes in them.' }));
-      if (t.agree) {
+      if (t.kind === 'go') {
+        const c = make('input', { type: 'checkbox', checked: !!rule });
+        row.append(make('p', { textContent: 'Jobarr presses this button by itself on this site, once the page is filled and nothing is left open. It counts down 8 seconds first, and Stop or Esc cancels. If this button sends your application, that cannot be taken back.' }),
+          make('label', { className: 'opt' }, c, 'Press this button for me when the page is filled.'));
+        get = () => c.checked ? { go: true } : null;
+      } else if (t.agree) {
         const c = make('input', { type: 'checkbox', checked: !!rule });
         row.append(make('p', { textContent: 'This can count as your signature, so read it first. Jobarr will tick it only on this site, and only while every word stays the same. If anything changes, it is left for you.' }),
           make('label', { className: 'opt' }, c, 'I have read this. Tick it for me next time too.'));
@@ -606,6 +622,7 @@
       let ok = 0, ai = 0;
       const failed = [];
       for (const { t, use } of todo) {
+        if (t.kind === 'go') { ok++; continue; }
         if (use.ai && L.isSkills(t.el)) { const r = await L.track(L.fillSkills(t.el, d, true)); if (r.added || L.pills(t.el).length) ok++; else failed.push(t.label); continue; }
         if (use.ai) { ai++; const api = L.addBar({ el: t.el, label: t.label, kind: t.el.tagName === 'TEXTAREA' ? 'long' : 'short' }); if (!t.read()) L.write(api, null); continue; }
         if (t.kind === 'file' && t.el.files.length) { ok++; continue; }

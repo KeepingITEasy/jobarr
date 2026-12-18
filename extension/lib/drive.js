@@ -118,10 +118,9 @@
     return (await call(to, { method: 'PUT', body: new Blob([text], { type: 'application/json' }) })).json();
   }
 
-  // One complete copy: your details and files, without the AI keys, which never leave this browser.
+  // One complete copy: your details, files and AI keys, so a new device needs nothing typed in again.
   async function local() {
     const details = await J.load();
-    details.ai.keys = { gemini: '', openai: '', claude: '' };
     const s = await chrome.storage.local.get(Object.values(FILES));
     const files = {};
     for (const key of Object.values(FILES)) if (s[key] && s[key].dataUrl) files[key] = { name: s[key].name, type: s[key].type, dataUrl: s[key].dataUrl };
@@ -150,6 +149,11 @@
     // A backup from before copies existed, made by a browser other than this one.
     const old = there.older.find(f => prop(f, 'kind') === 'details' && f.md5Checksum !== ((s.files || {}).details || {}).md5);
     const same = newest && prop(newest, 'hash') === here.hash;
+    // Nothing here yet (a new install): the newest copy is put back by itself.
+    if (here.empty && !keepMine && (newest || old)) {
+      await restoreNow(newest ? newest.id : '');
+      return setState(Object.assign({}, fine, { restored: now(), checked: now() }));
+    }
     if (!keepMine && ((newest && !same && prop(newest, 'from') !== s.device && newest.id !== s.seen) || (!newest && old))) {
       return setState({ conflict: (newest || old).createdTime, copies: list(there.copies), error: '', needsSignIn: false });
     }
@@ -179,7 +183,8 @@
     if (inc && !pick) inc = { details: inc, files: {} };
     if (!inc || !inc.details || !inc.details.profile) throw fail('That copy could not be read. Nothing here was changed.', 'drive');
     const data = J.withDefaults(inc.details);
-    data.ai.keys = (await J.load()).ai.keys;
+    const mine = (await J.load()).ai.keys || {}, theirs = ((inc.details.ai || {}).keys) || {};
+    data.ai.keys = { gemini: theirs.gemini || mine.gemini || '', openai: theirs.openai || mine.openai || '', claude: theirs.claude || mine.claude || '' };
     const set = { jobarr: data };
     for (const key of Object.values(FILES)) { const f = (inc.files || {})[key]; if (f && /^data:/.test(f.dataUrl || '')) set[key] = f; }
     await chrome.storage.local.set(set);

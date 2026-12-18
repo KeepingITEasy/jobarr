@@ -1,5 +1,5 @@
 // Watches for job application pages and shows a small floating Jobarr panel on them.
-// It only looks at the page. Nothing is filled, saved or sent until you press a button.
+// On a page it recognises it fills by itself once (a setting turns that off). It never submits, and the button is always there.
 (() => {
   if (window.__jobarrPanel) return;
   window.__jobarrPanel = true;
@@ -149,15 +149,17 @@
       fill.classList.toggle('stop', on);
       fill.disabled = on && !!halting;
     };
-    const fill = btn('Fill this page', 'main', 'Fills this page from your saved details. It never submits.', async b => {
-      if (asking || working) { face(true); await send({ type: 'jobarr-stop' }); return; }
+    const fill = btn('Fill this page', 'main', 'Fills this page from your saved details. It never submits.', () => go(false));
+    const go = async auto => {
+      if (asking || working) { if (auto) return; stopped.add(stepOf()); face(true); await send({ type: 'jobarr-stop' }); return; }
       asking = true;
       const going = start({}); // the button stays on, so it can stop the fill
       face();
       await going;
       asking = false;
       face();
-    });
+      if (auto && ui && ui.say === say && say.textContent && !/^Jobarr (was|could)/.test(say.textContent)) say.textContent = 'Filled by itself. ' + say.textContent;
+    };
     window.__jobarrBusy = (on, halting) => { working = on; face(halting); };
     const write = btn('Write', '', 'Writes every essay answer on this page', job('writeAll', 'Looking for questions…', r => r.writing ? 'Writing ' + n(r.writing, 'answer', 'answers') + ' now.' : r.choices ? 'Working out ' + r.choices + ' more.' : r.kept ? 'Every essay box already has an answer.' : 'No essay questions on this page.'));
     const teach = btn('Teach', '', 'Select an area and say what goes there', async b => { await job('teach', '', () => '')(b); small(true); });
@@ -190,7 +192,7 @@
     top.addEventListener('pointermove', e => { if (from) { put(e.clientX - from[0], e.clientY - from[1]); stay(); } });
     top.addEventListener('pointerup', () => { if (from) { from = null; memory.set('at', box.style.left + ' ' + box.style.top); } });
     addEventListener('resize', stay);
-    ui = { say, small, box, stay };
+    ui = { say, small, box, stay, go };
     const at = /^(-?[\d.]+)px (-?[\d.]+)px$/.exec(memory.get('at'));
     if (TOP && at) put(+at[1], +at[2]);
     small(memory.get('small') === '1');
@@ -212,7 +214,22 @@
 
   // ---------- keeping up with the page ----------
 
-  let on = true, at = '', last = 0, timer = 0, told = null;
+  let on = true, at = '', last = 0, timer = 0, told = null, auto = true, autoTimer = 0;
+  // One step of an application: its address and the first boxes on it. Each step is filled by itself once.
+  const stepOf = () => location.pathname + location.hash + '|' + [...document.querySelectorAll('input:not([type=hidden]), select, textarea')].filter(shown).slice(0, 6).map(e => e.name || e.id || e.type).join(',') + '|' + [...document.querySelectorAll('input:not([type=hidden]), select, textarea')].filter(shown).length;
+  const filled = new Set(), stopped = new Set();
+  function fillSoon() {
+    if (!auto || autoTimer || !looksLikeApplication()) return;
+    autoTimer = setTimeout(() => {
+      autoTimer = 0;
+      const step = stepOf();
+      if (!auto || !ui || !host || !host.isConnected || filled.has(step) || filled.size >= 7 || stopped.size || !looksLikeApplication()) return;
+      if ([...document.querySelectorAll('input[type=password]')].some(shown)) return; // signing in is yours
+      if (document.querySelector('jobarr-teach')) return;
+      filled.add(step);
+      ui.go(true);
+    }, 1800); // the form finishes drawing first
+  }
   async function check() {
     timer = 0;
     last = Date.now();
@@ -221,14 +238,14 @@
     if (at !== location.href) { if (at && ui) ui.say.textContent = ''; at = location.href; }
     const yes = on && (TOP || (innerWidth >= 260 && innerHeight >= 150)) && belongs(); // small frames are ads and trackers
     if (TOP && frames.size && !document.querySelector('iframe')) frames.clear();
-    if (TOP) { if (yes || (on && frames.size)) show(); else hide(); return; }
+    if (TOP) { if (yes || (on && frames.size)) { show(); if (yes) fillSoon(); } else hide(); return; }
     // A form inside another page asks the outer page to show the panel, and shows its own only when nobody answers.
     if (yes !== told) {
       told = yes;
       const r = await send({ type: 'jobarr-frame', yes });
       only = yes && !(r && r.shown);
     }
-    if (yes && only) show(); else hide();
+    if (yes && only) { show(); fillSoon(); } else hide();
   }
   const soon = () => { if (!timer) timer = setTimeout(check, Math.max(300, 1500 - (Date.now() - last))); };
   const watch = new MutationObserver(soon);
@@ -238,7 +255,7 @@
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (msg.type === 'jobarr-frame' && TOP) { if (msg.yes) frames.add(msg.frameId); else frames.delete(msg.frameId); check(); reply({ shown: true }); }
   });
-  const setting = async () => { try { const d = (await chrome.storage.local.get('jobarr')).jobarr || {}; on = d.showPanel !== false; } catch (e) { on = false; } };
+  const setting = async () => { try { const d = (await chrome.storage.local.get('jobarr')).jobarr || {}; on = d.showPanel !== false; auto = d.autoFill !== false; } catch (e) { on = false; auto = false; } };
   chrome.storage.onChanged.addListener(async c => { if (c.jobarr) { const was = on; await setting(); if (was !== on) check(); } });
   setting().then(() => { check(); watch.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] }); });
 })();

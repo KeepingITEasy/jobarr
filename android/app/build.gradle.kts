@@ -47,8 +47,8 @@ android {
         applicationId = "com.keepingiteasy.jobarr"
         minSdk = 33
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.3.1"
+        versionCode = 8
+        versionName = "1.5.0"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

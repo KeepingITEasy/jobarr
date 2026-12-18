@@ -330,6 +330,14 @@ async function init() {
 
   $('#showPanel').checked = data.showPanel;
   $('#showPanel').addEventListener('change', e => { data.showPanel = e.target.checked; save(); });
+  $('#autoFill').checked = data.autoFill !== false;
+  $('#autoFill').addEventListener('change', e => { data.autoFill = e.target.checked; save(); });
+  $('#tickAll').checked = !!data.tickAll;
+  $('#tickAll').addEventListener('change', e => { data.tickAll = e.target.checked; save(); });
+  $('#autoNext').checked = !!data.autoNext;
+  $('#autoNext').addEventListener('change', e => { data.autoNext = e.target.checked; save(); });
+  $('#autoSubmit').checked = !!data.autoSubmit;
+  $('#autoSubmit').addEventListener('change', e => { if (e.target.checked && !confirm('Jobarr will press Submit by itself when a page is completely filled. A submitted application cannot be taken back. Turn this on?')) { e.target.checked = false; return; } data.autoSubmit = e.target.checked; save(); });
   const all = { origins: ['<all_urls>'] };
   $('#frames').checked = await chrome.permissions.contains(all);
   $('#frames').addEventListener('change', async e => {

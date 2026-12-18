@@ -111,6 +111,10 @@
     skills: [],
     sites: [],
     showPanel: true,
+    autoFill: true,
+    tickAll: false,
+    autoSubmit: false,
+    autoNext: false,
     ai: {
       order: PROVIDERS.slice(),
       keys: { gemini: '', openai: '', claude: '' },
@@ -135,6 +139,10 @@
       skills: Array.isArray(d.skills) ? d.skills : [],
       sites: Array.isArray(d.sites) ? d.sites : [],
       showPanel: d.showPanel !== false,
+      autoFill: d.autoFill !== false,
+      tickAll: !!d.tickAll,
+      autoSubmit: !!d.autoSubmit,
+      autoNext: !!d.autoNext,
       ai: {
         order,
         keys: Object.assign({}, DEFAULTS.ai.keys, ai.keys),

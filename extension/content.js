@@ -292,14 +292,73 @@
   }
 
   // Everything written around an upload box, so "Resume" is found even when it is not a real label.
+  // The heading a control sits under, such as "Add Resume". It may be a real heading, a label, or bold text in the block before.
+  const REAL_HEAD = 'h1, h2, h3, h4, h5, h6, legend, [role=heading]';
+  const HEADS_NEAR = 'h1, h2, h3, h4, h5, h6, legend, [role=heading], label, strong, b, [class*=heading], [class*=title], [class*=header], [class*=label]';
+  function headingOf(el) {
+    const holds = n => n.matches('input:not([type=hidden]), select, textarea') || n.querySelector('input:not([type=hidden]), select, textarea');
+    for (let q = el, i = 0; q && q !== document.body && i < 8; i++, q = q.parentElement) {
+      for (let b = q.previousElementSibling, k = 0; b && k < 4; k++, b = b.previousElementSibling) {
+        if (b.closest('.jobarr-bar') || /^(script|style|br|hr)$/i.test(b.tagName)) { k--; continue; }
+        if (holds(b)) return ''; // that block is another question
+        const real = b.matches(REAL_HEAD) ? b : b.querySelector(REAL_HEAD);
+        if (real) { const t = clean(real.textContent); return t.length <= 80 ? t : ''; }
+        // a label or bold line only counts when it names the file
+        const t = clean((b.matches(HEADS_NEAR) ? b : b.querySelector(HEADS_NEAR) || b).textContent);
+        if (t && t.length <= 80 && /resume|résumé|\bcv\b|cover\s*letter/i.test(t)) return t;
+      }
+      // the words of the block itself, before the control ("Add Resume*  [Select]")
+      const p = q.parentElement;
+      if (p && p !== document.body && !holds(p)) { const own = clean(textWithout(p)).slice(0, 80); if (/resume|résumé|\bcv\b|cover\s*letter/i.test(own)) return own; }
+    }
+    return '';
+  }
+  // Some forms keep the upload behind a "Select" or "Add Cover Letter" button. These are those buttons, and what each is for.
+  const uploadFor = new WeakMap();
+  const FOR_COVER = /cover\s*letter/i, FOR_RESUME = /\b(resume|résumé|cv)\b/i;
+  function uploadMenus() {
+    const found = [...document.querySelectorAll('button, [role=button], [role=combobox], [aria-haspopup], a[class*=button], a[class*=btn], a[class*=dropdown], [class*=dropdown-toggle]')];
+    return found.filter(b => !found.some(o => o !== b && b.contains(o))).map(b => {
+      if (/^(input|select|textarea)$/i.test(b.tagName) || b.closest('.jobarr-bar') || !reachable(b) || !isVisible(b) || b.disabled) return null;
+      const t = clean(b.textContent).replace(/[^\w ]/g, '').trim();
+      if (!t || t.length > 40 || /remove|delete|preview|view|edit|download|linkedin|dropbox|indeed|google|drive/i.test(t)) return null;
+      if (/^(add|attach|upload|select|choose)\b/i.test(t) && (FOR_COVER.test(t) || FOR_RESUME.test(t))) return { b, what: FOR_COVER.test(t) ? 'cover letter' : 'resume' };
+      if (!/^(select|choose|add|attach|upload|browse)( a| your)?( file| one| option)?$/i.test(t)) return null;
+      const h = headingOf(b) + ' ' + (labelOf(b) || '');
+      return FOR_COVER.test(h) ? { b, what: 'cover letter' } : FOR_RESUME.test(h) ? { b, what: 'resume' } : null;
+    }).filter(Boolean);
+  }
+  // Opens each one, so the upload box inside can be found. Returns the ones it opened.
+  async function openUploads() {
+    const opened = [];
+    for (const { b, what } of uploadMenus()) {
+      if (halt.on) break;
+      let near = null;
+      for (let p = b.parentElement, i = 0; p && i < 4 && !near; i++, p = p.parentElement) {
+        if (p.querySelector('input:not([type=hidden]):not([type=file]), select, textarea')) break;
+        near = p.querySelector('input[type=file]');
+      }
+      if (near) { if (!uploadFor.has(near)) uploadFor.set(near, what); continue; }
+      const had = new Set(document.querySelectorAll('input[type=file]'));
+      b.click();
+      let fresh = [];
+      for (let i = 0; i < 8 && !fresh.length; i++) { await sleep(150); fresh = [...document.querySelectorAll('input[type=file]')].filter(x => !had.has(x)); }
+      fresh.forEach(x => uploadFor.set(x, what));
+      opened.push(b);
+    }
+    return opened;
+  }
+
   function fileContext(el) {
-    const parts = [labelOf(el), el.title, el.name, el.id];
+    const parts = [uploadFor.get(el), labelOf(el), el.title, el.name, el.id];
     let p = el.parentElement;
     for (let i = 0; p && i < 5; i++, p = p.parentElement) {
       if ([...p.querySelectorAll('input:not([type=hidden]), select, textarea')].filter(o => !o.closest('.jobarr-bar')).some(o => o !== el)) break;
       const t = clean(textWithout(p));
       if (t.length <= 300) parts.push(t);
     }
+    // A bare "Upload" button often sits under a heading such as "Add Resume".
+    if (!/resume|\bcv\b|curriculum|cover\s*letter/i.test(parts.filter(Boolean).join(' '))) parts.push(headingOf(el));
     return norm(parts.filter(Boolean).join(' '));
   }
 
@@ -555,7 +614,7 @@
   function allMenus() {
     const m = menuButtons();
     document.querySelectorAll('[role=combobox], [aria-haspopup=listbox]').forEach(b => {
-      if (!/^(input|select|textarea)$/i.test(b.tagName) && !b.closest('.jobarr-bar') && !isTagBox(b) && isVisible(b) && !m.some(x => x === b || x.contains(b) || b.contains(x))) m.push(b);
+      if (!/^(input|select|textarea)$/i.test(b.tagName) && !b.closest('.jobarr-bar') && !isTagBox(b) && isVisible(b) && !/resume|résumé|\bcv\b|cover\s*letter/i.test(headingOf(b) + ' ' + (labelOf(b) || '')) && !m.some(x => x === b || x.contains(b) || b.contains(x))) m.push(b);
     });
     return m;
   }
@@ -948,7 +1007,7 @@
   function menuButtons() {
     const found = [...document.querySelectorAll('button, [role=button], [role=combobox], [aria-haspopup=listbox]')].filter(b =>
       !/^(input|select|textarea)$/i.test(b.tagName) && !b.closest('.jobarr-bar') && !b.disabled && isVisible(b) &&
-      PLACEHOLDER.test(ownText(b)) && !isTagBox(b) && !/file|upload|resume|\bcv\b|date|\ball\b/i.test(b.textContent));
+      PLACEHOLDER.test(ownText(b)) && !isTagBox(b) && !/file|upload|resume|\bcv\b|date|\ball\b/i.test(b.textContent) && !/resume|résumé|\bcv\b|cover\s*letter/i.test(headingOf(b) + ' ' + (labelOf(b) || '')));
     return found.filter(b => !found.some(o => o !== b && b.contains(o)));
   }
 
@@ -1808,7 +1867,7 @@ else {
     return el.tagName === 'INPUT' && !!p && /_ctnr$/.test(p.id) && !!document.getElementById(p.id.replace(/_ctnr$/, ''));
   }
   function fields() {
-    return [...document.querySelectorAll('input, textarea, select')].filter(el => !el.closest('.jobarr-bar') && !isMenuPart(el) && reachable(el));
+    return [...document.querySelectorAll('input, textarea, select')].filter(el => !el.closest('.jobarr-bar') && (el.type === 'file' || !isMenuPart(el)) && reachable(el)); // an upload box can sit inside a menu
   }
   // A known field you left blank in your details. Blank voluntary questions are skipped on purpose.
   function noValue(res, rule, label, miss) {
@@ -2023,7 +2082,7 @@ else {
     const uploads = [...document.querySelectorAll('input[type=file]')];
     let found = [];
     for (let p = el.parentElement, i = 0; p && p !== document.body && i < 9; i++, p = p.parentElement) {
-      if (uploads.some(u => u !== el && p.contains(u)) || p.querySelector('input[type=text], textarea, select')) break;
+      if (uploads.some(u => u !== el && p.contains(u)) || p.querySelector('input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, select')) break; // a file named elsewhere on the form belongs to another upload
       const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
       found = [];
       while (walk.nextNode()) {
@@ -2353,6 +2412,7 @@ else {
     const sites = opts.auto ? { filled: 0, empty: new Set() } : await fillSites(data);
     res.filled += sites.filled;
     const more = opts.auto ? { added: 0, short: 0 } : soFar ? { added: soFar, short: 1 } : await addJobRows(data);
+    const menusOpened = opts.auto ? [] : await openUploads(); // uploads kept behind a "Select" button
     const all = fields();
     // Some sites also have an "autofill from resume" upload that overwrites the form. Use the real one when both exist.
     const namedResume = all.filter(f => f.type === 'file' && /^(resume|cv)\b/.test(norm(f.title || labelOf(f))));
@@ -2466,8 +2526,13 @@ else {
           res.already++;
           continue;
         }
+        // A required list with one real choice (a consent page asking where you live, with only "All Locations") has one answer.
+        const lone = options.length === 1 && (el.required || el.getAttribute('aria-required') === 'true') && label && !isConsent(label) && !SECRET.test(label) && !PERSONAL.test(label) ? options[0] : null;
+        const onlyOne = () => { setNative(el, lone.value); if (el.value !== lone.value) return false; res.filled++; mark(el, 'jobarr-hit'); noteFor(el, 'This list has one choice, so Jobarr picked it. Check it.'); return true; };
+        if (!want && lone && onlyOne()) continue;
         if (!want) { noValue(res, rule, label, miss); if (!rule && miss !== 'skip') mark(el, 'jobarr-miss'); continue; }
         const o = choose(options, want, key) || (rule ? choose(options, findSaved(data, label), '') : null);
+        if (!o && lone && onlyOne()) continue;
         if (!o) { res.unknown.push(label || hint); mark(el, 'jobarr-miss'); continue; }
         setNative(el, o.value);
         mark(el, 'jobarr-hit');
@@ -2632,6 +2697,7 @@ else {
       return res;
     };
     if (halt.on) return stopped();
+    if (menusOpened.some(b => b.isConnected && isVisible(b))) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.body.click(); }
     if (opts.auto) { if (res.filled) say(['Jobarr filled in the new entry.', 'Check it before you submit.']); return res; }
 
     const toWrite = opts.autoDraft ? open : open.filter(i => taught.ai.includes(i));
@@ -2648,8 +2714,12 @@ else {
     res.choices = choices.length;
     const handled = new Set(choices.map(c => c.label));
     res.unknown = res.unknown.filter(l => !handled.has(l));
+    // Only when you turned it on in Settings: agreement boxes are ticked, wherever they are on the page.
+    if (data.tickAll) tickBoxes(res);
     if (res.frame === 'top' || res.filled) toast(res, opts);
     if (choices.length) track(answerChoices(choices)).catch(() => {});
+    const go = X.taughtGo ? X.taughtGo(data) : null; // a button you taught it to press on this site
+    if (go || data.autoSubmit || data.autoNext) { const b = submitButton(res, choices.length, go, { submit: data.autoSubmit, next: data.autoNext }); if (b) { res.submitting = true; track(pressSubmit(b)).catch(() => {}); } }
     return res;
   }
 
@@ -2754,16 +2824,62 @@ else {
     if (res.choices) lines.push('Working out ' + res.choices + ' more ' + (res.choices === 1 ? 'field.' : 'fields.'));
     (res.tidied || []).forEach(t => lines.push(t));
     if (res.agreed) lines.push('Ticked ' + res.agreed + (res.agreed === 1 ? ' agreement' : ' agreements') + ' you taught. The wording has not changed.');
+    if (res.ticked) lines.push('Ticked ' + res.ticked + (res.ticked === 1 ? ' agreement box' : ' agreement boxes') + ', because you turned that on in Settings. Read what you agreed to.');
     if (res.yours.length) lines.push(res.yours.length + ' consent or signature ' + (res.yours.length === 1 ? 'field is' : 'fields are') + ' left for you, outlined on the page. Jobarr never signs for you unless you Teach it that exact box.');
     if (res.unknown.length) lines.push(res.unknown.length + ' it did not know (dashed outline).');
     lines.push('Check everything before you submit.');
     say(lines);
   }
 
+  // ---------- ticking agreements and submitting: both are off unless you turn them on ----------
+
+  const NOT_NEEDED = /newsletter|marketing|promotion|\bsms\b|text messages?|job alerts?|talent (community|network|pool)|subscribe|whats ?app|future (opportunit|opening|role)|other (jobs|roles|positions)|keep me (informed|updated|posted)|receive (emails?|updates|news|communications)/i;
+  const AGREES = /agree|accept|acknowledg|certif|confirm|consent|attest|\bterms\b|privacy|i have read|understand|authori[sz]e|declar|true and (correct|complete|accurate)/i;
+  function tickBoxes(res) {
+    let n = 0;
+    const done = [];
+    for (const el of [...document.querySelectorAll('input[type=checkbox], [role=checkbox]')]) {
+      if (el.closest('.jobarr-bar') || !reachable(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+      const input = el.tagName === 'INPUT', on = () => input ? el.checked : el.getAttribute('aria-checked') === 'true';
+      if (on() || !(isVisible(el) || (el.parentElement && isVisible(el.parentElement)))) continue;
+      const label = input ? (labelOf(el) || optionLabel(el)) : clean(el.getAttribute('aria-label') || el.textContent || labelOf(el));
+      const must = el.required || el.getAttribute('aria-required') === 'true';
+      if (!label || (!must && (NOT_NEEDED.test(label) || !AGREES.test(label)))) continue;
+      el.click();
+      if (!on() && input && el.labels && el.labels[0]) el.labels[0].click();
+      if (!on()) continue;
+      n++; done.push(label); mark(el, 'jobarr-hit');
+    }
+    res.ticked = n;
+    if (n) res.yours = res.yours.filter(l => !done.some(d => d === l || d.includes(l) || l.includes(d)));
+  }
+
+  const SUBMIT = /^(submit|send)( (my|your|the|this))?( job)?( application)?$|^submit (and|&) (apply|finish)$|^apply( now)?$|^(finish|complete)( (my|your|the))? application$/i;
+  const NEXT = /^(next|continue|save (and|&) (continue|next)|next step|proceed)$/i;
+  // The form's own Submit button, but only when nothing is left open on the page.
+  function submitButton(res, pending, taught, want) {
+    if (pending || res.questions || res.missing.length || res.unknown.length || res.yours.length) return null;
+    const empty = [...document.querySelectorAll('input, select, textarea')].filter(e => !e.closest('.jobarr-bar') && e.type !== 'hidden' && (e.required || e.getAttribute('aria-required') === 'true') && (isVisible(e) || e.type === 'checkbox' || e.type === 'radio'))
+      .some(e => e.type === 'checkbox' ? !e.checked : e.type === 'radio' ? ![...document.querySelectorAll('input[type=radio]')].some(r => r.name === e.name && r.checked) : e.type === 'file' ? false : !String(e.value || '').trim());
+    if (empty || document.querySelector('.jobarr-miss')) return null;
+    if (taught) return taught;
+    const all = [...document.querySelectorAll('button, input[type=submit], [role=button], a[class*=button], a[class*=btn]')].filter(b => !b.closest('.jobarr-bar') && reachable(b) && isVisible(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && (t => (want.submit && SUBMIT.test(t)) || (want.next && NEXT.test(t)))(clean(b.value || b.textContent).replace(/[^\w& ]/g, '').trim()));
+    return all.pop() || null;
+  }
+  async function pressSubmit(b) {
+    const name = clean(b.value || b.textContent);
+    for (let left = 8; left > 0; left--) {
+      say(['Everything is filled. Jobarr presses "' + name + '" in ' + left + (left === 1 ? ' second.' : ' seconds.'), 'Press Stop, or Esc, to cancel. Click here to cancel too.'], () => stop());
+      await sleep(1000);
+      if (halt.on || !b.isConnected || !isVisible(b)) { say(['Jobarr did not submit. The page is as you left it.']); return; }
+    }
+    b.click();
+  }
+
   // What Jobarr would put in a field today, for the teaching panel.
   const wantFor = (data, el, label) => { workStatus = data.profile.workStatus || ''; return lookup(data, new Map(), el, label, '').want || ''; };
 
   const X = window.__jobarr = { stop, busyNow: () => busy.size > 0, fill, writeAll, remember, writeFocused, _test: { isExt, answerChoices, isBlankOption, openChoices, wantsPhoto, tooAlike, choose, labelOf, similarity, matchRule, placeOf, addJobButton },
-    _lib: { halted: () => halt.on, track, ready, popup, clean, norm, tokens, similarity, sleep, noTail, isConsent, SECRET, choose, isVisible, fields, menuButtons, planSections, matchRule, yesNoPairs, isOn, labelOf, radioGroup, groupQuestion, optionLabel,
+    _lib: { openUploads, uploadMenus, fileContext, halted: () => halt.on, track, ready, popup, clean, norm, tokens, similarity, sleep, noTail, isConsent, SECRET, choose, isVisible, fields, menuButtons, planSections, matchRule, yesNoPairs, isOn, labelOf, radioGroup, groupQuestion, optionLabel,
       attachFile, attachOnce, isPicker, isSkills, pills, usePicker, fillSkills, isBlankOption, setNative, isCombo, fillCombo, locked, comboText, antBox, formatFor, pickFromMenu, choicesOf, allMenus, PLACEHOLDER, mark, holder, addBar, write, send, wantFor, ownText, dateCaption, dateFromId, dateMates, leave } };
 })();
